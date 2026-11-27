@@ -568,3 +568,4 @@ input[type=date] { height: 36px; font: 700 13px var(--mono); }
 .barres-pieces[hidden] { display: none; }
 .pa-nom, .pa-pct { fill: #111; }
 .pa-nom.neutre { fill: var(--discret); }
+.plan-maison.sans-plan { display: block; padding: 4px 10px; border-bottom: 1px solid var(--fin); font: 700 11px var(--mono); color: var(--discret); text-transform: uppercase; }

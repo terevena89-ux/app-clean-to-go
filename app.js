@@ -30,7 +30,7 @@ import {
 
 // ---------- 1. Réglages de base et données ----------
 
-const VERSION = "v1.1.2";
+const VERSION = "v1.1.3";
 const NOM_APPLI = "app-clean-to-go";   // nom du dossier dans Firestore et des fichiers Excel
 
 // Les 8 couleurs possibles pour une pièce (mêmes que dans Stuff to go)
@@ -248,19 +248,24 @@ window.addEventListener("online", () => majSynchro());
 window.addEventListener("offline", () => majSynchro());
 
 // ---------- Plan de l'appart (lu dans Inventaire, même compte Firebase) ----------
-// On lit en direct le lieu principal d'Inventaire (son plan) et les noms de ses pièces :
+// On lit en direct le plan d'un lieu d'Inventaire et les noms de ses pièces :
 // users/{uid}/app-inventaire/donnees/elements. Lecture seule, jamais d'écriture.
 // Le cache Firestore garde la dernière copie : ça marche aussi hors ligne.
 let planInv = null;            // plan normalisé (plan.js), ou null
 let nomsInv = new Map();       // id d'élément Inventaire -> nom (pièces reliées au plan)
+let erreurPlan = "";           // affichée à la place du plan si la lecture échoue
 function ecouterInventaire(db, uid) {
   const base = collection(db, "users", uid, "app-inventaire", "donnees", "elements");
-  const erreur = err => console.warn("Plan Inventaire illisible", err);
-  // Deux requêtes sur un seul champ : pas besoin d'index composé, et on évite de charger les photos de tous les objets
-  onSnapshot(query(base, where("principal", "==", true)), snap => {
-    const lieu = snap.docs.map(d => d.data()).find(d => d.type === "lieu" && !d.archive && !d.parent);
-    const p = lieu ? normaliserPlan(lieu.plan) : null;
-    planInv = planVide(p) ? null : p;
+  const erreur = err => { console.warn("Plan Inventaire illisible", err); erreurPlan = "Plan d'Inventaire illisible"; router(); };
+  // Requêtes sur un seul champ : pas besoin d'index composé, et on évite de charger les photos de tous les objets.
+  // Lieu choisi : le lieu principal d'Inventaire, sinon le premier lieu qui a un plan
+  // (piège rencontré : souvent aucun lieu n'est marqué principal).
+  onSnapshot(query(base, where("type", "==", "lieu")), snap => {
+    const avecPlan = snap.docs.map(d => d.data()).filter(d => !d.archive && !d.parent)
+      .map(d => ({ d, p: normaliserPlan(d.plan) })).filter(x => !planVide(x.p))
+      .sort((a, b) => (b.d.principal ? 1 : 0) - (a.d.principal ? 1 : 0) || (a.d.cree || 0) - (b.d.cree || 0));
+    planInv = avecPlan.length ? avecPlan[0].p : null;
+    erreurPlan = "";
     router();
   }, erreur);
   onSnapshot(query(base, where("type", "==", "piece")), snap => {
@@ -277,7 +282,9 @@ const PLAN_DEMO = normaliserPlan({
     { id: "m3", mod: "plaques", x: 640, y: 40, w: 60, h: 60 }, { id: "m4", mod: "baignoire", x: 550, y: 320, w: 170, h: 75 }]
 });
 
-const nomPlan = pp => pp.nom || nomsInv.get(pp.lien) || "";
+const vraiNom = pp => pp.nom || nomsInv.get(pp.lien) || "";
+// Pièce sans nom dans Inventaire : « Pièce 2 »… (pour pouvoir la reconnaître et la choisir)
+const nomPlan = pp => vraiNom(pp) || "Pièce " + (planInv.pieces.indexOf(pp) + 1);
 // Où va une pièce de Clean to go sur le plan (réglé dans Mes pièces, champ « plan », synchronisé) :
 //   ""  = auto : la pièce du plan qui a le même nom (« Tout… » = tout l'appart), sinon à côté
 //   "tout" = ses tâches comptent dans chaque pièce du plan ; "cote" = vignette à côté ; sinon id d'une pièce du plan
@@ -287,7 +294,9 @@ function lienPiece(p) {
   if (p.plan && planInv.pieces.some(x => x.id === p.plan)) return p.plan;
   const n = simplifier(p.nom).trim();
   if (n.startsWith("tout")) return "tout";
-  const pp = planInv.pieces.find(x => simplifier(nomPlan(x)).trim() === n);
+  // Même nom, sinon l'un contient l'autre (« Principale » = « Pièce principale »)
+  const noms = planInv.pieces.map(x => [x, simplifier(vraiNom(x)).trim()]).filter(([, m]) => m.length >= 4);
+  const pp = (noms.find(([, m]) => m === n) || noms.find(([, m]) => n.includes(m) || m.includes(n)) || [])[0];
   return pp ? pp.id : "cote";
 }
 // Couleur de propreté : vert tant que la pièce est à 50 % ou plus, puis jaune (25 %) et rouge (0 %).
@@ -308,10 +317,12 @@ const tachesSalle = cle => cle.piece
 
 function afficherPlanMaison() {
   const zone = $("plan-maison");
-  const actif = lireReglage("resume") === "plan" && planInv;
-  zone.hidden = !actif;
+  const veut = lireReglage("resume") === "plan", actif = veut && planInv;
   $("barres-pieces").hidden = !!actif;
-  if (!actif) return;
+  // Option Plan mais pas de plan : on garde les barres, avec une ligne qui dit pourquoi
+  zone.hidden = !veut;
+  zone.classList.toggle("sans-plan", !actif);
+  if (!actif) { zone.textContent = erreurPlan || (MODE_DEMO || refDoc ? "Pas de plan dessiné dans Inventaire" : ""); return; }
   const { box } = cadrage(planInv, []);
   const W = Math.max(200, zone.clientWidth - 64), H = 170;
   const k = Math.max(box.w / W, box.h / H);   // cm par pixel : textes de taille fixe à l'écran

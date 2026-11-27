@@ -1,5 +1,11 @@
 # Journal des nouveautés — Clean to go
 
+## v1.1.3 — 2026-11-27
+- Correctif : le plan s'affiche même si aucun lieu n'est marqué « principal » dans Inventaire (on prend alors le premier lieu qui a un plan).
+- Les pièces sans nom sur le plan s'appellent « Pièce 2 », « Pièce 3 »… et peuvent être choisies dans Mes pièces.
+- Liaison auto plus souple : « Principale » est reliée à « Pièce principale ».
+- Option Plan sans plan trouvé : une petite ligne le dit, au lieu de ne rien montrer.
+
 ## v1.1.2 — 2026-11-27
 - Réglages › Résumé : **Barres** ou **Plan**. En Plan, le plan de l'appart dessiné dans Inventaire (lieu principal, lu en direct) remplace les mini-barres : chaque pièce est colorée selon sa propreté (vert jusqu'à 50 %, puis jaune, puis rouge à 0 %).
 - Les tâches de « Tout l'appart » comptent dans chaque pièce du plan. Les catégories sans pièce (Moi, Numérique, Lessive…) ont une vignette à côté du plan (bonhomme, ordi, lave-linge).
