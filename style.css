@@ -569,3 +569,10 @@ input[type=date] { height: 36px; font: 700 13px var(--mono); }
 .pa-nom, .pa-pct { fill: #111; }
 .pa-nom.neutre { fill: var(--discret); }
 .plan-maison.sans-plan { display: block; padding: 4px 10px; border-bottom: 1px solid var(--fin); font: 700 11px var(--mono); color: var(--discret); text-transform: uppercase; }
+/* v1.1.4 : plan au-dessus, bouton « Tout l'appart » pleine largeur dessous */
+.plan-maison:not(.sans-plan) { flex-direction: column; }
+.pa-haut { display: flex; gap: 6px; }
+.pa-tout { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; background: var(--pa-t); color: #111; border: var(--trait) solid var(--ligne); font-weight: 700; }
+.pa-tout .nom { flex: 1; text-align: left; }
+.pa-tout .ic { width: 18px; height: 18px; }
+.pa-tout .mono { font-size: 13px; }

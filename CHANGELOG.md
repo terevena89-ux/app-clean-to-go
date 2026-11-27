@@ -1,5 +1,10 @@
 # Journal des nouveautés — Clean to go
 
+## v1.1.4 — 2026-11-27
+- Calcul de propreté plus sévère, partout (jauge, mini-barres, pièces, plan) : une tâche en retard compte en négatif selon son retard, et les tâches presque à faire pèsent jusqu'à 4 fois plus que les propres. Une seule tâche en retard fait donc vite baisser sa pièce.
+- Plan : vert seulement à partir de 70 % (puis jaune vers 35 %, rouge à 0 %).
+- « Tout l'appart » : un bouton pleine largeur sous le plan (couleur + %, toucher = ses tâches). Ses tâches ne colorent plus les pièces.
+
 ## v1.1.3 — 2026-11-27
 - Correctif : le plan s'affiche même si aucun lieu n'est marqué « principal » dans Inventaire (on prend alors le premier lieu qui a un plan).
 - Les pièces sans nom sur le plan s'appellent « Pièce 2 », « Pièce 3 »… et peuvent être choisies dans Mes pièces.

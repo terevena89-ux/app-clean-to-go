@@ -30,7 +30,7 @@ import {
 
 // ---------- 1. Réglages de base et données ----------
 
-const VERSION = "v1.1.3";
+const VERSION = "v1.1.4";
 const NOM_APPLI = "app-clean-to-go";   // nom du dossier dans Firestore et des fichiers Excel
 
 // Les 8 couleurs possibles pour une pièce (mêmes que dans Stuff to go)
@@ -144,8 +144,17 @@ const estPropre = t => vie(t) >= SEUIL_PROPRE;
 const classeVie = v => v > 0.5 ? "ok" : v > 0.2 ? "moyen" : "bas";
 const joursCourt = r => r > 0 ? r + " j" : r === 0 ? "auj." : "+" + -r + " j";
 const joursLong = r => r > 1 ? `dans ${r} j` : r === 1 ? "demain" : r === 0 ? "aujourd'hui" : `retard ${-r} j`;
-// Score « maison propre » : moyenne des barres de vie, en %
-const score = taches => taches.length ? Math.round(taches.reduce((s, t) => s + vie(t), 0) / taches.length * 100) : 100;
+// Score de propreté (jauge, pièces, plan), en %. Moyenne sévère (v1.1.4) :
+// - une tâche en retard compte en négatif : -retard / durée (jusqu'à -1 = une fréquence entière de retard)
+// - plus une tâche est basse, plus elle pèse (x1 toute propre, x4 à 0 ou en retard)
+// -> une seule tâche en retard fait vite baisser la pièce, même si le reste est propre.
+function valeurTache(t) { const r = reste(t); return r < 0 ? Math.max(-1, r / duree(t)) : vie(t); }
+const score = taches => {
+  if (!taches.length) return 100;
+  let somme = 0, poids = 0;
+  taches.forEach(t => { const v = valeurTache(t), w = 1 + 3 * (1 - Math.max(0, v)); somme += w * v; poids += w; });
+  return Math.max(0, Math.round(somme / poids * 100));
+};
 // Tri par urgence : la plus en retard d'abord
 const parUrgence = (a, b) => reste(a) - reste(b) || vie(a) - vie(b) || a.nom.localeCompare(b.nom, "fr");
 
@@ -287,7 +296,7 @@ const vraiNom = pp => pp.nom || nomsInv.get(pp.lien) || "";
 const nomPlan = pp => vraiNom(pp) || "Pièce " + (planInv.pieces.indexOf(pp) + 1);
 // Où va une pièce de Clean to go sur le plan (réglé dans Mes pièces, champ « plan », synchronisé) :
 //   ""  = auto : la pièce du plan qui a le même nom (« Tout… » = tout l'appart), sinon à côté
-//   "tout" = ses tâches comptent dans chaque pièce du plan ; "cote" = vignette à côté ; sinon id d'une pièce du plan
+//   "tout" = bouton sous le plan ; "cote" = vignette à côté ; sinon id d'une pièce du plan
 function lienPiece(p) {
   if (!planInv) return "cote";
   if (p.plan === "tout" || p.plan === "cote") return p.plan;
@@ -299,9 +308,8 @@ function lienPiece(p) {
   const pp = (noms.find(([, m]) => m === n) || noms.find(([, m]) => n.includes(m) || m.includes(n)) || [])[0];
   return pp ? pp.id : "cote";
 }
-// Couleur de propreté : vert tant que la pièce est à 50 % ou plus, puis jaune (25 %) et rouge (0 %).
-// Le % = moyenne des barres de vie (temps restant / durée de chaque tâche), comme la jauge.
-const teinte = s => `hsl(${s >= 50 ? 120 : Math.round(s * 2.4)} var(--plan-sat) var(--plan-lum))`;
+// Couleur de propreté : vert à partir de 70 %, puis jaune (35 %) et rouge (0 %)
+const teinte = s => `hsl(${s >= 70 ? 120 : Math.round(s * 120 / 70)} var(--plan-sat) var(--plan-lum))`;
 // Vignettes à côté du plan : icône devinée d'après le nom
 function iconeVignette(nom) {
   const n = simplifier(nom);
@@ -310,10 +318,10 @@ function iconeVignette(nom) {
   if (/lessive|linge/.test(n)) return "wash-machine";
   return "";
 }
-// Tâches d'une case du plan : celles de ses pièces + celles de « tout l'appart »
+// Tâches d'une case du plan (celles de ses pièces), ou d'une pièce de Clean to go (vignette, bouton Tout l'appart)
 const tachesSalle = cle => cle.piece
   ? etat.taches.filter(t => trouverPiece(t.piece).id === cle.piece)
-  : etat.taches.filter(t => { const l = lienPiece(trouverPiece(t.piece)); return l === cle.plan || l === "tout"; });
+  : etat.taches.filter(t => lienPiece(trouverPiece(t.piece)) === cle.plan);
 
 function afficherPlanMaison() {
   const zone = $("plan-maison");
@@ -335,14 +343,19 @@ function afficherPlanMaison() {
     textes += `<text class="pa-nom${s === null ? " neutre" : ""}" x="${x}" y="${y - (s !== null ? 6 * k : 0)}" font-size="${10 * k}">${echapper(nom)}</text>`
       + (s !== null ? `<text class="pa-pct" x="${x}" y="${y + 7 * k}" font-size="${11 * k}">${s} %</text>` : "");
   }
-  const cote = etat.pieces.filter(p => lienPiece(p) === "cote" && etat.taches.some(t => t.piece === p.id));
-  zone.innerHTML = `<style>${fonds}</style>
+  const avec = l => etat.pieces.filter(p => lienPiece(p) === l && etat.taches.some(t => t.piece === p.id));
+  const cote = avec("cote"), tout = avec("tout");
+  const sc = p => score(etat.taches.filter(t => t.piece === p.id));
+  zone.innerHTML = `<style>${fonds}</style><div class="pa-haut">
     <svg class="pa-svg" viewBox="${box.x} ${box.y} ${box.w} ${box.h}" preserveAspectRatio="xMidYMid meet">${contenuSVG(planInv, { k, sansNoms: true })}${textes}</svg>
     ${cote.length ? `<div class="pa-cote">${cote.map(p => {
-      const s = score(etat.taches.filter(t => t.piece === p.id)), ic = iconeVignette(p.nom);
+      const s = sc(p), ic = iconeVignette(p.nom);
       return `<button class="pa-vign" data-vign="${p.id}" style="--pa-t:${teinte(s)}" aria-label="${echapper(p.nom)}">
         ${ic ? icone(ic) : `<b>${echapper(p.nom.slice(0, 3))}</b>`}<span class="mono">${s}%</span></button>`;
-    }).join("")}</div>` : ""}`;
+    }).join("")}</div>` : ""}</div>
+    ${tout.map(p => { const s = sc(p);
+      return `<button class="pa-tout" data-vign="${p.id}" style="--pa-t:${teinte(s)}">${icone("home")}<span class="nom">${echapper(p.nom)}</span><span class="mono">${s} %</span></button>`;
+    }).join("")}`;
 }
 function centroide(f) {
   let A = 0, cx = 0, cy = 0;
