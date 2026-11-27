@@ -1,5 +1,11 @@
 # Journal des nouveautés — Clean to go
 
+## v1.1.2 — 2026-11-27
+- Réglages › Résumé : **Barres** ou **Plan**. En Plan, le plan de l'appart dessiné dans Inventaire (lieu principal, lu en direct) remplace les mini-barres : chaque pièce est colorée selon sa propreté (vert jusqu'à 50 %, puis jaune, puis rouge à 0 %).
+- Les tâches de « Tout l'appart » comptent dans chaque pièce du plan. Les catégories sans pièce (Moi, Numérique, Lessive…) ont une vignette à côté du plan (bonhomme, ordi, lave-linge).
+- Toucher une pièce ou une vignette ouvre sa mini-fiche : ses tâches, la plus urgente en haut, avec un bouton Fait sur chaque ligne.
+- Mes pièces : liste « Plan » pour choisir où va chaque pièce (Auto = même nom que sur le plan).
+
 ## v1.1.1 — 2026-11-09
 - Réglages › Notes : bloc-notes libre pour noter mes idées d'amélioration, synchronisé entre le téléphone et le PC, avec un bouton Copier.
 

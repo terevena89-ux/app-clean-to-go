@@ -534,3 +534,37 @@ input[type=date] { height: 36px; font: 700 13px var(--mono); }
 }
 :root[data-crt="fort"] .crt { --crt-bord: .38; --crt-lignes: .16; animation: scintille .12s steps(2) infinite; }
 @keyframes scintille { 0%, 100% { opacity: 1; } 50% { opacity: .85; } }
+
+/* ---------- v1.1.2 : plan de l'appart (option Réglages › Résumé), lu dans Inventaire ---------- */
+:root { --plan-sat: 62%; --plan-lum: 70%; --plan-sol: #ffffff; --plan-meuble: #8a887f; }
+:root[data-theme="sombre"] { --plan-sat: 34%; --plan-lum: 58%; --plan-sol: #232a35; --plan-meuble: #6f7785; }
+.plan-maison { display: flex; gap: 6px; padding: 6px 10px; border-bottom: var(--trait) solid var(--ligne); }
+.plan-maison[hidden] { display: none; }
+.pa-svg { flex: 1; min-width: 0; height: 170px; display: block; }
+.pa-svg .pl-piece { fill: var(--plan-sol); stroke: var(--ligne); stroke-width: 9; stroke-linejoin: miter; cursor: pointer; }
+.pa-svg .pl-meuble *, .pa-svg .pl-vitre { fill: none; stroke: var(--plan-meuble); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.pa-svg .pl-trou { fill: var(--plan-sol); }
+.pa-svg .pl-battant { fill: none; stroke: var(--plan-meuble); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.pa-svg .pl-zone { fill: transparent; }
+/* Dessins et textes laissent passer le doigt vers la pièce dessous */
+.pa-svg .pl-meuble, .pa-svg .pl-porte, .pa-svg text { pointer-events: none; }
+.pa-nom { fill: var(--encre); font-family: var(--texte); font-weight: 700; text-anchor: middle; dominant-baseline: central; opacity: .8; }
+.pa-pct { fill: var(--encre); font-family: var(--mono); font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+.pa-cote { display: flex; flex-direction: column; gap: 4px; width: 50px; flex-shrink: 0; }
+.pa-vign { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; flex: 1; max-height: 56px; min-height: 40px; padding: 2px;
+  background: var(--pa-t); color: #111; border: var(--trait) solid var(--ligne); }
+.pa-vign .ic { width: 20px; height: 20px; }
+.pa-vign b { font: 700 11px var(--mono); text-transform: uppercase; }
+.pa-vign span { font-size: 10px; font-weight: 700; }
+/* Mini-fiche d'une pièce du plan */
+.salle-taches { max-height: 60vh; overflow-y: auto; }
+.salle-ligne { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 10px; border-bottom: 1px solid var(--fin); cursor: pointer; }
+.salle-ligne .nom { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.salle-ligne .vie { width: 40px; }
+#salle-pct { font-weight: 700; font-size: 14px; padding: 0 4px; }
+/* Mes pièces : place sur le plan */
+.p-plan { display: flex; align-items: center; gap: 8px; padding: 0 10px 10px 29px; font: 700 11px var(--mono); text-transform: uppercase; color: var(--discret); }
+.p-plan select { flex: 1; min-width: 0; height: 32px; font: 400 14px var(--texte); text-transform: none; }
+.barres-pieces[hidden] { display: none; }
+.pa-nom, .pa-pct { fill: #111; }
+.pa-nom.neutre { fill: var(--discret); }

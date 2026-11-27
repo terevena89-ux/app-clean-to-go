@@ -18,9 +18,10 @@ import {
 } from "https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js";
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
-  doc, onSnapshot, setDoc, serverTimestamp
+  doc, onSnapshot, setDoc, serverTimestamp, collection, query, where
 } from "https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
+import { normaliserPlan, planVide, cadrage, contenuSVG } from "./plan.js";
 import { chargerExcelJS, ajouterFeuille, telechargerClasseur, lireClasseur, lireFeuille } from "./excel-style.js";
 import {
   lireReglage, changerReglage, peutVibrer, animationsCompletes,
@@ -29,7 +30,7 @@ import {
 
 // ---------- 1. Réglages de base et données ----------
 
-const VERSION = "v1.1.1";
+const VERSION = "v1.1.2";
 const NOM_APPLI = "app-clean-to-go";   // nom du dossier dans Firestore et des fichiers Excel
 
 // Les 8 couleurs possibles pour une pièce (mêmes que dans Stuff to go)
@@ -184,6 +185,7 @@ function demarrerFirebase() {
     $("compte-info").textContent = `Connecté : ${user.displayName || user.email}`;
     // Mes données : users/{mon uid}/app-clean-to-go/donnees
     refDoc = doc(db, "users", user.uid, NOM_APPLI, "donnees");
+    ecouterInventaire(db, user.uid);
     onSnapshot(refDoc, { includeMetadataChanges: true }, snap => {
       majSynchro(snap.metadata);
       if (!snap.exists()) {
@@ -207,6 +209,7 @@ function demarrerDemo() {
   try { etat = normaliser(JSON.parse(localStorage.getItem("clean-demo")) || etatVide()); }
   catch (e) { etat = etatVide(); }
   $("compte-info").textContent = "Mode démo : données gardées sur cet appareil seulement.";
+  planInv = PLAN_DEMO;
   majSynchro(null);
   router();
 }
@@ -243,6 +246,102 @@ function majSynchro(meta) {
 }
 window.addEventListener("online", () => majSynchro());
 window.addEventListener("offline", () => majSynchro());
+
+// ---------- Plan de l'appart (lu dans Inventaire, même compte Firebase) ----------
+// On lit en direct le lieu principal d'Inventaire (son plan) et les noms de ses pièces :
+// users/{uid}/app-inventaire/donnees/elements. Lecture seule, jamais d'écriture.
+// Le cache Firestore garde la dernière copie : ça marche aussi hors ligne.
+let planInv = null;            // plan normalisé (plan.js), ou null
+let nomsInv = new Map();       // id d'élément Inventaire -> nom (pièces reliées au plan)
+function ecouterInventaire(db, uid) {
+  const base = collection(db, "users", uid, "app-inventaire", "donnees", "elements");
+  const erreur = err => console.warn("Plan Inventaire illisible", err);
+  // Deux requêtes sur un seul champ : pas besoin d'index composé, et on évite de charger les photos de tous les objets
+  onSnapshot(query(base, where("principal", "==", true)), snap => {
+    const lieu = snap.docs.map(d => d.data()).find(d => d.type === "lieu" && !d.archive && !d.parent);
+    const p = lieu ? normaliserPlan(lieu.plan) : null;
+    planInv = planVide(p) ? null : p;
+    router();
+  }, erreur);
+  onSnapshot(query(base, where("type", "==", "piece")), snap => {
+    nomsInv = new Map(snap.docs.map(d => [d.id, String(d.data().nom || "")]));
+    router();
+  }, erreur);
+}
+// Mode démo : un petit appart pour essayer
+const rect = (id, nom, x, y, w, h) => ({ id, nom, pts: [x, y, x + w, y, x + w, y + h, x, y + h] });
+const PLAN_DEMO = normaliserPlan({
+  pieces: [rect("d1", "Salon", 0, 0, 420, 360), rect("d2", "Cuisine", 420, 0, 260, 220), rect("d3", "Salle de bain", 420, 220, 260, 140),
+    rect("d4", "Chambre", 0, 360, 380, 300), rect("d5", "Entrée", 380, 360, 300, 140)],
+  portes: [], meubles: [{ id: "m1", mod: "canape", x: 200, y: 60, w: 200, h: 90 }, { id: "m2", mod: "lit2", x: 190, y: 510, w: 160, h: 200 },
+    { id: "m3", mod: "plaques", x: 640, y: 40, w: 60, h: 60 }, { id: "m4", mod: "baignoire", x: 550, y: 320, w: 170, h: 75 }]
+});
+
+const nomPlan = pp => pp.nom || nomsInv.get(pp.lien) || "";
+// Où va une pièce de Clean to go sur le plan (réglé dans Mes pièces, champ « plan », synchronisé) :
+//   ""  = auto : la pièce du plan qui a le même nom (« Tout… » = tout l'appart), sinon à côté
+//   "tout" = ses tâches comptent dans chaque pièce du plan ; "cote" = vignette à côté ; sinon id d'une pièce du plan
+function lienPiece(p) {
+  if (!planInv) return "cote";
+  if (p.plan === "tout" || p.plan === "cote") return p.plan;
+  if (p.plan && planInv.pieces.some(x => x.id === p.plan)) return p.plan;
+  const n = simplifier(p.nom).trim();
+  if (n.startsWith("tout")) return "tout";
+  const pp = planInv.pieces.find(x => simplifier(nomPlan(x)).trim() === n);
+  return pp ? pp.id : "cote";
+}
+// Couleur de propreté : vert tant que la pièce est à 50 % ou plus, puis jaune (25 %) et rouge (0 %).
+// Le % = moyenne des barres de vie (temps restant / durée de chaque tâche), comme la jauge.
+const teinte = s => `hsl(${s >= 50 ? 120 : Math.round(s * 2.4)} var(--plan-sat) var(--plan-lum))`;
+// Vignettes à côté du plan : icône devinée d'après le nom
+function iconeVignette(nom) {
+  const n = simplifier(nom);
+  if (/^moi|perso|corps|hygien/.test(n)) return "user";
+  if (/numer|ordi|info|pc\b|tel/.test(n)) return "device-laptop";
+  if (/lessive|linge/.test(n)) return "wash-machine";
+  return "";
+}
+// Tâches d'une case du plan : celles de ses pièces + celles de « tout l'appart »
+const tachesSalle = cle => cle.piece
+  ? etat.taches.filter(t => trouverPiece(t.piece).id === cle.piece)
+  : etat.taches.filter(t => { const l = lienPiece(trouverPiece(t.piece)); return l === cle.plan || l === "tout"; });
+
+function afficherPlanMaison() {
+  const zone = $("plan-maison");
+  const actif = lireReglage("resume") === "plan" && planInv;
+  zone.hidden = !actif;
+  $("barres-pieces").hidden = !!actif;
+  if (!actif) return;
+  const { box } = cadrage(planInv, []);
+  const W = Math.max(200, zone.clientWidth - 64), H = 170;
+  const k = Math.max(box.w / W, box.h / H);   // cm par pixel : textes de taille fixe à l'écran
+  let fonds = "", textes = "";
+  for (const pp of planInv.pieces) {
+    const ts = tachesSalle({ plan: pp.id });
+    const s = ts.length ? score(ts) : null;
+    if (s !== null) fonds += `#plan-maison [data-id="${pp.id}"] { fill: ${teinte(s)}; }`;
+    const [x, y] = centroide(pp.pts), nom = nomPlan(pp);
+    textes += `<text class="pa-nom${s === null ? " neutre" : ""}" x="${x}" y="${y - (s !== null ? 6 * k : 0)}" font-size="${10 * k}">${echapper(nom)}</text>`
+      + (s !== null ? `<text class="pa-pct" x="${x}" y="${y + 7 * k}" font-size="${11 * k}">${s} %</text>` : "");
+  }
+  const cote = etat.pieces.filter(p => lienPiece(p) === "cote" && etat.taches.some(t => t.piece === p.id));
+  zone.innerHTML = `<style>${fonds}</style>
+    <svg class="pa-svg" viewBox="${box.x} ${box.y} ${box.w} ${box.h}" preserveAspectRatio="xMidYMid meet">${contenuSVG(planInv, { k, sansNoms: true })}${textes}</svg>
+    ${cote.length ? `<div class="pa-cote">${cote.map(p => {
+      const s = score(etat.taches.filter(t => t.piece === p.id)), ic = iconeVignette(p.nom);
+      return `<button class="pa-vign" data-vign="${p.id}" style="--pa-t:${teinte(s)}" aria-label="${echapper(p.nom)}">
+        ${ic ? icone(ic) : `<b>${echapper(p.nom.slice(0, 3))}</b>`}<span class="mono">${s}%</span></button>`;
+    }).join("")}</div>` : ""}`;
+}
+function centroide(f) {
+  let A = 0, cx = 0, cy = 0;
+  for (let i = 0, j = f.length - 2; i < f.length; j = i, i += 2) {
+    const c = f[j] * f[i + 1] - f[i] * f[j + 1];
+    A += c; cx += (f[j] + f[i]) * c; cy += (f[j + 1] + f[i + 1]) * c;
+  }
+  if (Math.abs(A) < 1) return [f[0], f[1]];
+  return [cx / (3 * A), cy / (3 * A)];
+}
 
 // ---------- 3. Navigation ----------
 // Chaque écran a son adresse (#reglages, #theme, #pieces) : le bouton « retour »
@@ -281,6 +380,7 @@ function router() {
   }
   // Une fiche ouverte se met à jour (ex. modification arrivée de l'autre appareil)
   if (ficheOuverte) afficherFiche();
+  if (salleOuverte) afficherSalle();
 }
 window.addEventListener("hashchange", () => {
   modeRanger = false;
@@ -359,6 +459,7 @@ function afficherAccueil() {
     return `<div class="mini" data-mini="${p.id}"><span class="carre coul-${p.couleur}"></span>
       <span class="nom">${echapper(p.nom)}</span><span class="vie"><i class="${classeVie(s / 100)}" style="width:${s}%"></i></span></div>`;
   }).join("");
+  afficherPlanMaison();   // option (Réglages › Résumé) : le plan coloré à la place des mini-barres
   // Recherche
   $("zone-recherche").hidden = !rechercheOuverte;
   $("btn-recherche").classList.toggle("actif", rechercheOuverte);
@@ -425,6 +526,7 @@ function afficherReglages() {
   document.querySelectorAll("[data-anim-choix]").forEach(b => b.setAttribute("aria-pressed", b.dataset.animChoix === lireReglage("animations")));
   document.querySelectorAll("[data-ecran-choix]").forEach(b => b.setAttribute("aria-pressed", b.dataset.ecranChoix === (lireReglage("ecran") || "aucun")));
   document.querySelectorAll("[data-colonnes-choix]").forEach(b => b.setAttribute("aria-pressed", b.dataset.colonnesChoix === (lireReglage("colonnes") || "liste")));
+  document.querySelectorAll("[data-resume-choix]").forEach(b => b.setAttribute("aria-pressed", b.dataset.resumeChoix === (lireReglage("resume") || "barres")));
 }
 
 // --- Mes pièces ---
@@ -439,9 +541,20 @@ function afficherPieces() {
         <button class="btn-icone" data-suppr-piece="${p.id}" aria-label="Supprimer">${icone("trash")}</button>
       </div>
       ${modeRanger ? "" : `<div class="nuancier">${COULEURS.map(k =>
-        `<button type="button" class="coul-${k} ${k === p.couleur ? "choisie" : ""}" data-couleur="${k}" aria-label="Couleur ${k}"></button>`).join("")}</div>`}
+        `<button type="button" class="coul-${k} ${k === p.couleur ? "choisie" : ""}" data-couleur="${k}" aria-label="Couleur ${k}"></button>`).join("")}</div>
+        ${planInv ? choixPlan(p) : ""}`}
     </div>`;
   }).join("");
+}
+
+// Liste « Plan » d'une pièce (Mes pièces) : auto / une pièce du plan / tout l'appart / à côté
+function choixPlan(p) {
+  const auto = { ...p, plan: "" }, l = lienPiece(auto);
+  const nomAuto = l === "tout" ? "Tout l'appart" : l === "cote" ? "À côté" : nomPlan(planInv.pieces.find(x => x.id === l));
+  const opt = (v, t) => `<option value="${v}"${(p.plan || "") === v ? " selected" : ""}>${echapper(t)}</option>`;
+  return `<label class="p-plan"><span>Plan</span><select data-plan-piece aria-label="Place sur le plan">
+    ${opt("", "Auto · " + nomAuto)}${planInv.pieces.filter(x => nomPlan(x)).map(x => opt(x.id, nomPlan(x))).join("")}
+    ${opt("tout", "Tout l'appart")}${opt("cote", "À côté du plan")}</select></label>`;
 }
 
 // ---------- 5. Actions ----------
@@ -675,7 +788,7 @@ let rechargementEnAttente = false;
 
 function fermerFenetres() {
   document.querySelectorAll(".fenetre").forEach(f => { f.hidden = true; });
-  ficheOuverte = tardPour = brouillon = null;
+  ficheOuverte = tardPour = brouillon = salleOuverte = null;
   // Une nouvelle version attendait qu'aucune fiche ne soit ouverte : c'est le moment
   if (rechargementEnAttente) location.reload();
 }
@@ -714,6 +827,42 @@ $("fiche-fait").addEventListener("click", () => { const id = ficheOuverte, o = c
 $("fiche-tard").addEventListener("click", () => { const id = ficheOuverte; fermerFenetres(); ouvrirTard(id); });
 $("fiche-modifier").addEventListener("click", () => { const id = ficheOuverte; fermerFenetres(); ouvrirEdition(id); });
 $("fiche-supprimer").addEventListener("click", () => { const id = ficheOuverte; fermerFenetres(); supprimerTache(id); });
+
+// Mini-fiche d'une pièce du plan (ou d'une vignette) : ses tâches, la plus urgente en haut, Fait en un geste.
+// salleOuverte = { plan: id d'une pièce du plan } ou { piece: id d'une pièce de Clean to go }
+let salleOuverte = null;
+$("plan-maison").addEventListener("click", e => {
+  const v = e.target.closest("[data-vign]"), pp = e.target.closest(".pl-piece");
+  if (v) ouvrirSalle({ piece: v.dataset.vign });
+  else if (pp) ouvrirSalle({ plan: pp.dataset.id });
+});
+function ouvrirSalle(cle) {
+  salleOuverte = cle;
+  afficherSalle();
+  $("fenetre-salle").hidden = false;
+}
+function afficherSalle() {
+  const cle = salleOuverte;
+  const pp = cle.plan && planInv && planInv.pieces.find(x => x.id === cle.plan);
+  const p = cle.piece && etat.pieces.find(x => x.id === cle.piece);
+  if (!pp && !p) { fermerFenetres(); return; }
+  const ts = tachesSalle(cle).sort(parUrgence), s = ts.length ? score(ts) : null;
+  $("salle-nom").textContent = pp ? nomPlan(pp) || "Pièce" : p.nom;
+  $("salle-pct").textContent = s === null ? "" : s + " %";
+  $("salle-titre").style.cssText = s === null ? "" : `--cf:${teinte(s)};--ct:#111`;
+  $("salle-taches").innerHTML = ts.map(t => {
+    const r = reste(t), q = trouverPiece(t.piece);
+    return `<div class="salle-ligne" data-voir="${t.id}"><span class="carre coul-${q.couleur}" title="${echapper(q.nom)}"></span>
+      <span class="nom">${echapper(t.nom)}</span><span class="jours${r < 0 ? " retard" : ""}">${joursCourt(r)}</span>${barreVie(t)}
+      <button class="btn-icone" data-fait-salle="${t.id}" aria-label="Fait">${icone("check")}</button></div>`;
+  }).join("") || `<p class="vide">Aucune tâche</p>`;
+}
+$("salle-taches").addEventListener("click", e => {
+  const f = e.target.closest("[data-fait-salle]");
+  if (f) { marquerFait(f.dataset.faitSalle, centreDe(f)); return; }   // la fiche reste ouverte (router la redessine)
+  const l = e.target.closest("[data-voir]");
+  if (l) { const id = l.dataset.voir; fermerFenetres(); ouvrirFiche(id); }
+});
 
 // Plus tard : choix du nombre de jours
 function ouvrirTard(id) {
@@ -820,6 +969,13 @@ $("choix-colonnes").addEventListener("click", e => {
   changerReglage("colonnes", b.dataset.colonnesChoix);
   afficherReglages();
 });
+// Résumé sous la jauge : mini-barres ou plan de l'appart (réglage de cet appareil)
+$("choix-resume").addEventListener("click", e => {
+  const b = e.target.closest("[data-resume-choix]");
+  if (!b) return;
+  changerReglage("resume", b.dataset.resumeChoix);
+  afficherReglages();
+});
 $("choix-animations").addEventListener("click", e => {
   const b = e.target.closest("[data-anim-choix]");
   if (!b) return;
@@ -851,6 +1007,12 @@ $("form-piece").addEventListener("submit", e => {
   afficherPieces();
 });
 $("liste-pieces").addEventListener("change", e => {
+  const choix = e.target.closest("[data-plan-piece]");
+  if (choix) {
+    const p = etat.pieces.find(x => x.id === choix.closest("[data-piece]").dataset.piece);
+    if (p) { if (choix.value) p.plan = choix.value; else delete p.plan; sauver(); afficherPieces(); }
+    return;
+  }
   const champ = e.target.closest(".p-nom");
   if (!champ) return;
   const p = etat.pieces.find(x => x.id === champ.closest("[data-piece]").dataset.piece);
@@ -1249,6 +1411,7 @@ $("fichier-import").addEventListener("change", async e => {
       if (!p) {
         const ancienne = etat.pieces.find(x => memeNom(x.nom, nom));
         p = { id: ancienne ? ancienne.id : nouvelId(), nom, couleur: "" };
+        if (ancienne && ancienne.plan) p.plan = ancienne.plan;   // garde sa place sur le plan
         pieces.push(p);
       }
       return p.id;

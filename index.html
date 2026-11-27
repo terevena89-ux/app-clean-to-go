@@ -69,6 +69,8 @@
   </div>
   <!-- Une mini-barre par pièce, sur 2 colonnes -->
   <div id="barres-pieces" class="barres-pieces"></div>
+  <!-- Option (Réglages › Résumé) : plan de l'appart (lu dans Inventaire), pièces colorées selon leur propreté -->
+  <div id="plan-maison" class="plan-maison" hidden></div>
   <div class="onglets">
     <button data-vue="afaire">À faire</button>
     <button data-vue="pieces">Pièces</button>
@@ -94,6 +96,13 @@
 
   <h2 class="section"><span>Ressenti</span><span>CET APPAREIL</span></h2>
   <button class="ligne-ajout ligne-lien" data-aller="theme"><span class="nom">Thème</span><span id="theme-actuel" class="valeur"></span><svg class="ic"><use href="icones/tabler.svg#chevron-right"></use></svg></button>
+  <div class="ligne-choix">
+    <span class="nom">Résumé</span>
+    <div id="choix-resume" class="segments">
+      <button data-resume-choix="barres">Barres</button>
+      <button data-resume-choix="plan">Plan</button>
+    </div>
+  </div>
   <div class="ligne-choix">
     <span class="nom">Vue Pièces</span>
     <div id="choix-colonnes" class="segments">
@@ -189,6 +198,16 @@
     </div>
     <h3 class="sous-titre"><svg class="ic"><use href="icones/tabler.svg#history"></use></svg>Historique</h3>
     <p id="fiche-histo" class="fiche-histo mono"></p>
+  </div>
+</div>
+
+<!-- Mini-fiche d'une pièce du plan : ses tâches + Fait -->
+<div id="fenetre-salle" class="fenetre" hidden>
+  <div class="fenetre-boite" role="dialog" aria-labelledby="salle-nom">
+    <h2 class="fenetre-titre" id="salle-titre"><span id="salle-nom" class="nom"></span><span id="salle-pct" class="mono"></span>
+      <button class="btn-icone" data-fermer aria-label="Fermer"><svg class="ic"><use href="icones/tabler.svg#x"></use></svg></button>
+    </h2>
+    <div id="salle-taches" class="salle-taches"></div>
   </div>
 </div>
 
