@@ -1,5 +1,10 @@
 # Journal des nouveautés — Clean to go
 
+## v1.1.5 — 2026-12-04
+- Sans réseau : l’appli ne reste plus sur un écran blanc ou un chargement sans fin (copie de secours au bout de 3 s si le réseau est faible ; Firebase gardé d’une version à l’autre ; tout premier lancement hors ligne : appli vide + bandeau « Hors ligne »).
+- Quitter une fiche modifiée (retour, croix, toucher à côté) demande « Enregistrer / Ne pas enregistrer / Continuer à modifier ».
+- Touche retour d’Android : ferme d’abord la fenêtre ouverte (fiche, menu, Notes…), puis remonte jusqu’à l’accueil.
+
 ## v1.1.4 — 2026-11-27
 - Calcul de propreté plus sévère, partout (jauge, mini-barres, pièces, plan) : une tâche en retard compte en négatif selon son retard, et les tâches presque à faire pèsent jusqu'à 4 fois plus que les propres. Une seule tâche en retard fait donc vite baisser sa pièce.
 - Plan : vert seulement à partir de 70 % (puis jaune vers 35 %, rouge à 0 %).

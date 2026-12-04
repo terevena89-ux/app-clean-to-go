@@ -30,7 +30,7 @@ import {
 
 // ---------- 1. Réglages de base et données ----------
 
-const VERSION = "v1.1.4";
+const VERSION = "v1.1.5";
 const NOM_APPLI = "app-clean-to-go";   // nom du dossier dans Firestore et des fichiers Excel
 
 // Les 8 couleurs possibles pour une pièce (mêmes que dans Stuff to go)
@@ -168,7 +168,10 @@ let dernierJSON = "";       // pour ne pas tout redessiner si rien n'a changé
 
 // Enregistre l'état. Firestore garde l'écriture en attente si on est hors ligne,
 // et l'envoie tout seul au retour du réseau. La dernière modification gagne.
+let videHorsLigne = false;  // données pas encore reçues (1er lancement sans réseau)
 function sauver() {
+  // Écrire maintenant écraserait mes vraies données au retour du réseau
+  if (videHorsLigne) { afficherToast("Hors ligne : attends le réseau pour modifier", null); return; }
   dernierJSON = enTexte(etat);
   if (MODE_DEMO) {
     try { localStorage.setItem("clean-demo", dernierJSON); } catch (e) { /* stockage plein ou bloqué */ }
@@ -200,9 +203,12 @@ function demarrerFirebase() {
       if (!snap.exists()) {
         // Première utilisation : données de départ. Seulement si la réponse vient vraiment
         // du serveur, sinon on risquerait d'écraser mes vraies données en étant hors ligne.
-        if (!snap.metadata.fromCache) { etat = etatVide(); sauver(); router(); }
+        if (!snap.metadata.fromCache) { videHorsLigne = false; GardeFiche.horsLigne(false); etat = etatVide(); sauver(); router(); }
+        // Hors ligne et rien en mémoire : appli vide + bandeau (sinon écran blanc), sans rien enregistrer
+        else if (!dernierJSON) { videHorsLigne = true; GardeFiche.horsLigne(true); etat = etatVide(); router(); }
         return;
       }
+      if (videHorsLigne) { videHorsLigne = false; GardeFiche.horsLigne(false); }
       const recu = normaliser(snap.data());
       const json = enTexte(recu);
       if (json === dernierJSON) return; // rien de neuf (souvent : mon propre enregistrement)
@@ -810,8 +816,20 @@ let tardPour = null;          // id de la tâche à repousser
 let brouillon = null;         // tâche en cours d'ajout / de modification
 let rechargementEnAttente = false;
 
+let jetonFen = null;     // GardeFiche : la touche retour ferme la fenêtre
+let photoTache = "";
+function montrerFenetre(id) {
+  $(id).hidden = false;
+  if (!jetonFen) jetonFen = GardeFiche.ouvrir(quitterFenetres);
+}
+// Retour, fond ou croix : la fiche Modifier demande si on a changé quelque chose
+function quitterFenetres() {
+  const modifie = brouillon && !$("fenetre-tache").hidden && GardeFiche.photo($("form-tache"), brouillon) !== photoTache;
+  return GardeFiche.quitter(modifie, () => $("form-tache").requestSubmit(), fermerFenetres);
+}
 function fermerFenetres() {
   document.querySelectorAll(".fenetre").forEach(f => { f.hidden = true; });
+  GardeFiche.fermer(jetonFen); jetonFen = null;
   ficheOuverte = tardPour = brouillon = salleOuverte = null;
   // Une nouvelle version attendait qu'aucune fiche ne soit ouverte : c'est le moment
   if (rechargementEnAttente) location.reload();
@@ -822,7 +840,7 @@ document.querySelectorAll(".fenetre").forEach(f => f.addEventListener("click", e
   // (Sauf le « clic » envoyé en levant le doigt à la fin d'un glisser : il tomberait
   // sur le fond de la fenêtre « Plus tard » qui vient de s'ouvrir.)
   if (ignorerClic) return;
-  if (e.target === f || e.target.closest("[data-fermer]")) fermerFenetres();
+  if (e.target === f || e.target.closest("[data-fermer]")) quitterFenetres();
 }));
 
 // Mini-fiche : Fait / Plus tard, historique, menu ⋯ (Modifier / Supprimer)
@@ -830,7 +848,7 @@ function ouvrirFiche(id) {
   ficheOuverte = id;
   $("fiche-menu-choix").hidden = true;
   afficherFiche();
-  $("fenetre-fiche").hidden = false;
+  montrerFenetre("fenetre-fiche");
 }
 function afficherFiche() {
   const t = trouverTache(ficheOuverte);
@@ -863,7 +881,7 @@ $("plan-maison").addEventListener("click", e => {
 function ouvrirSalle(cle) {
   salleOuverte = cle;
   afficherSalle();
-  $("fenetre-salle").hidden = false;
+  montrerFenetre("fenetre-salle");
 }
 function afficherSalle() {
   const cle = salleOuverte;
@@ -895,7 +913,7 @@ function ouvrirTard(id) {
   tardPour = id;
   origineTard = null;
   $("tard-titre").textContent = "Plus tard : " + t.nom;
-  $("fenetre-tard").hidden = false;
+  montrerFenetre("fenetre-tard");
 }
 $("tard-choix").addEventListener("click", e => {
   const b = e.target.closest("[data-jours]");
@@ -917,7 +935,8 @@ function ouvrirEdition(id, piece) {
   $("ft-fait").value = brouillon.fait;
   $("ft-supprimer").hidden = !t;
   afficherEdition();
-  $("fenetre-tache").hidden = false;
+  montrerFenetre("fenetre-tache");
+  photoTache = GardeFiche.photo($("form-tache"), brouillon);
   if (!t) $("ft-nom").focus();
 }
 function afficherEdition() {
