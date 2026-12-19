@@ -1,5 +1,11 @@
 # Journal des nouveautés — Clean to go
 
+## 1.1.6 — 2026-12-18
+- Réglages dans l’ordre commun à toutes mes applis : Pièces, Tâches, puis Affichage › Données › Compte › À propos.
+- Tâches : seuil « à faire » réglable (sous 50 / 70 / 90 % de barre), « Plus tard » qui demande ou repousse directement de 1, 2 ou 3 jours, et option pour cacher complètement les tâches propres.
+- Données : rappel de sauvegarde Excel (Jamais / 2 sem. / 1 mois) avec la date de la dernière sauvegarde.
+- À propos : version, Nouveautés (ce journal), Réinitialiser cet appareil.
+
 ## v1.1.5 — 2026-12-04
 - Sans réseau : l’appli ne reste plus sur un écran blanc ou un chargement sans fin (copie de secours au bout de 3 s si le réseau est faible ; Firebase gardé d’une version à l’autre ; tout premier lancement hors ligne : appli vide + bandeau « Hors ligne »).
 - Quitter une fiche modifiée (retour, croix, toucher à côté) demande « Enregistrer / Ne pas enregistrer / Continuer à modifier ».

@@ -30,7 +30,7 @@ import {
 
 // ---------- 1. Réglages de base et données ----------
 
-const VERSION = "v1.1.5";
+const VERSION = "v1.1.6";
 const NOM_APPLI = "app-clean-to-go";   // nom du dossier dans Firestore et des fichiers Excel
 
 // Les 8 couleurs possibles pour une pièce (mêmes que dans Stuff to go)
@@ -139,8 +139,9 @@ const reste = t => echeance(t) - numero(jourRef());
 const vie = t => Math.max(0, Math.min(1, reste(t) / duree(t)));
 // Tâche « propre » : barre encore remplie à 70 % ou plus. Elle est grisée et rangée
 // sous la ligne repliable « › N tâches propres », pour laisser la place à ce qui presse.
-const SEUIL_PROPRE = 0.7;
-const estPropre = t => vie(t) >= SEUIL_PROPRE;
+// Seuil réglable (Réglages › Tâches : 50 / 70 / 90 %)
+const seuilPropre = () => (+lireReglage("seuil") || 70) / 100;
+const estPropre = t => vie(t) >= seuilPropre();
 const classeVie = v => v > 0.5 ? "ok" : v > 0.2 ? "moyen" : "bas";
 const joursCourt = r => r > 0 ? r + " j" : r === 0 ? "auj." : "+" + -r + " j";
 const joursLong = r => r > 1 ? `dans ${r} j` : r === 1 ? "demain" : r === 0 ? "aujourd'hui" : `retard ${-r} j`;
@@ -194,7 +195,7 @@ function demarrerFirebase() {
   });
   onAuthStateChanged(auth, user => {
     if (!user) { montrer("connexion"); return; }
-    $("compte-info").textContent = `Connecté : ${user.displayName || user.email}`;
+    texteCompte = `Connecté : ${user.displayName || user.email}`;
     // Mes données : users/{mon uid}/app-clean-to-go/donnees
     refDoc = doc(db, "users", user.uid, NOM_APPLI, "donnees");
     ecouterInventaire(db, user.uid);
@@ -223,7 +224,7 @@ function demarrerFirebase() {
 function demarrerDemo() {
   try { etat = normaliser(JSON.parse(localStorage.getItem("clean-demo")) || etatVide()); }
   catch (e) { etat = etatVide(); }
-  $("compte-info").textContent = "Mode démo : données gardées sur cet appareil seulement.";
+  texteCompte = "Mode démo : sur cet appareil seulement";
   planInv = PLAN_DEMO;
   majSynchro(null);
   router();
@@ -402,7 +403,6 @@ function router() {
   majBoutonsRanger();
   const h = location.hash.slice(1);
   if (h === "reglages") { afficherReglages(); montrer("reglages"); }
-  else if (h === "theme") { afficherReglages(); montrer("theme"); }
   else if (h === "pieces") { afficherPieces(); montrer("pieces"); }
   else {
     if (ecranActuel !== "accueil") arrivee = "distribue"; // on revient sur l'écran principal : on redistribue
@@ -505,7 +505,7 @@ function afficherAccueil() {
     if (modeRanger || q) return taches.map(t => ligneTache(t, avecCarre)).join("");
     const aFaire = taches.filter(t => !estPropre(t)), propres = taches.filter(estPropre);
     let h = aFaire.map(t => ligneTache(t, avecCarre)).join("");
-    if (propres.length) {
+    if (propres.length && lireReglage("propres") !== "cachees") {
       h += `<button class="ligne-propres${ouvertes ? " ouvert" : ""}" data-replier>${icone("chevron-right")}
         <span class="nom">${propres.length} tâche${propres.length > 1 ? "s" : ""} propre${propres.length > 1 ? "s" : ""}</span></button>`;
       if (ouvertes) h += propres.map(t => ligneTache(t, avecCarre, true)).join("");
@@ -545,20 +545,53 @@ function afficherAccueil() {
 let arrivee = "distribue";
 
 // --- Réglages ---
-const NOMS_THEMES = { auto: "Auto", clair: "Clair", sombre: "Sombre" };
+// --- Réglages : écran dessiné par reglages-communs.js (même ordre partout) ---
+let texteCompte = "";
+ReglagesCommuns.init({
+  appli: NOM_APPLI, nom: "Clean to go", version: VERSION, noteAppareil: "CET APPAREIL",
+  classes: { titre: "section", ligne: "ligne-choix", nom: "nom", valeur: "valeur", segments: "segments",
+    inter: "interrupteur", bascule: "bascule", boutons: "boutons", bouton: "btn",
+    panneau: "panneau-plein", tete: "barre coul-gris", teteTitre: "titre", retour: "btn-icone" },
+  icone: nom => nom === "chevron" ? icone("chevron-right", "fleche-droite") : "",
+  theme: { lire: () => lireReglage("theme"), changer: v => { changerReglage("theme", v); window.appliquerTheme(v); } },
+  notes: () => NotesIdees.ouvrir(etat.idees, texte => { etat.idees = texte; sauver(); }),
+  excel: { exporter: exporterExcel, importer: () => $("fichier-import").click() },
+  compte: { info: () => texteCompte, synchro: $("bloc-synchro"), deconnecter: MODE_DEMO ? null : () => {
+    if (confirm("Se déconnecter ? Tes données restent en sécurité dans ton compte.")) signOut(auth).then(() => location.reload());
+  } },
+  reinit: { cles: ["clean-feeling"] },
+  pret: () => MODE_DEMO || !!refDoc,
+  apres: () => majSynchro()
+});
+const regl = (nom, apres = () => {}) => ({ lire: () => lireReglage(nom), changer: v => { changerReglage(nom, v); apres(); } });
+// Vibration / son : un essai pour sentir / entendre le résultat
+const interFeeling = (nom, titre) => ({ nom: titre, interrupteur: true, ...regl(nom, essai) });
 function afficherReglages() {
-  $("version").textContent = VERSION;
-  $("nb-pieces").textContent = String(etat.pieces.length).padStart(2, "0");
-  $("theme-actuel").textContent = NOMS_THEMES[lireReglage("theme")] || "Auto";
-  $("ligne-vibration").hidden = !peutVibrer;
-  document.querySelectorAll("[data-feeling]").forEach(b => b.setAttribute("aria-pressed", lireReglage(b.dataset.feeling)));
-  document.querySelectorAll("[data-theme-choix]").forEach(b => b.setAttribute("aria-pressed", b.dataset.themeChoix === lireReglage("theme")));
-  document.querySelectorAll("[data-anim-choix]").forEach(b => b.setAttribute("aria-pressed", b.dataset.animChoix === lireReglage("animations")));
-  document.querySelectorAll("[data-ecran-choix]").forEach(b => b.setAttribute("aria-pressed", b.dataset.ecranChoix === (lireReglage("ecran") || "aucun")));
-  document.querySelectorAll("[data-colonnes-choix]").forEach(b => b.setAttribute("aria-pressed", b.dataset.colonnesChoix === (lireReglage("colonnes") || "liste")));
-  document.querySelectorAll("[data-resume-choix]").forEach(b => b.setAttribute("aria-pressed", b.dataset.resumeChoix === (lireReglage("resume") || "barres")));
+  ReglagesCommuns.dessiner($("reglages-communs"), {
+    avant: [
+      { titre: "Pièces", lignes: [
+        { nom: "Mes pièces", valeur: String(etat.pieces.length), ouvrir: () => aller("pieces") }
+      ] },
+      { titre: "Tâches", lignes: [
+        { nom: "À faire sous", choix: [[50, "50 %"], [70, "70 %"], [90, "90 %"]], ...regl("seuil") },
+        { nom: "Plus tard", choix: [[0, "Demander"], [1, "1 j"], [2, "2 j"], [3, "3 j"]], ...regl("tard") },
+        { nom: "Cacher les propres", interrupteur: true, lire: () => lireReglage("propres") === "cachees",
+          changer: v => changerReglage("propres", v ? "cachees" : "fermees") }
+      ] }
+    ],
+    affichage: [
+      { nom: "Résumé", choix: [["barres", "Barres"], ["plan", "Plan"]], lire: () => lireReglage("resume") || "barres",
+        changer: v => changerReglage("resume", v) },
+      { nom: "Vue Pièces", choix: [["liste", "Liste"], ["2col", "2 col."]], lire: () => lireReglage("colonnes") || "liste",
+        changer: v => changerReglage("colonnes", v) },
+      { nom: "Animations", choix: [["simples", "Simples"], ["completes", "Complètes"], ["balatro", "Balatro"]], ...regl("animations", appliquerAnimations) },
+      { nom: "Vieil écran", choix: [["aucun", "Aucun"], ["leger", "Léger"], ["fort", "Fort"]], lire: () => lireReglage("ecran") || "aucun",
+        changer: v => { changerReglage("ecran", v); appliquerAnimations(); } },
+      peutVibrer ? interFeeling("vibration", "Vibration") : null,
+      interFeeling("son", "Son")
+    ]
+  });
 }
-
 // --- Mes pièces ---
 function afficherPieces() {
   $("liste-pieces").innerHTML = etat.pieces.map(p => {
@@ -906,12 +939,14 @@ $("salle-taches").addEventListener("click", e => {
   if (l) { const id = l.dataset.voir; fermerFenetres(); ouvrirFiche(id); }
 });
 
-// Plus tard : choix du nombre de jours
-function ouvrirTard(id) {
+// Plus tard : choix du nombre de jours (ou direct si réglé dans Réglages › Tâches)
+function ouvrirTard(id, origine) {
   const t = trouverTache(id);
   if (!t) return;
+  const direct = +lireReglage("tard");
+  if (direct) { reporter(id, direct, origine || centreDe(document.body)); return; }
   tardPour = id;
-  origineTard = null;
+  origineTard = origine || null;
   $("tard-titre").textContent = "Plus tard : " + t.nom;
   montrerFenetre("fenetre-tard");
 }
@@ -984,60 +1019,12 @@ $("form-tache").addEventListener("submit", e => {
 document.querySelectorAll("[data-aller]").forEach(b => b.addEventListener("click", () => aller(b.dataset.aller)));
 document.querySelectorAll("[data-retour]").forEach(b => b.addEventListener("click", retour));
 $("btn-connexion").addEventListener("click", seConnecter);
-$("reglages-feeling").addEventListener("click", e => {
-  const b = e.target.closest("[data-feeling]");
-  if (!b) return;
-  changerReglage(b.dataset.feeling, !lireReglage(b.dataset.feeling));
-  afficherReglages();
-  essai(); // on sent / entend tout de suite le résultat
-});
 // Les attributs posés sur la page (data-anim, data-crt) servent au CSS pour allumer / couper les effets
 function appliquerAnimations() {
   document.documentElement.dataset.anim = lireReglage("animations");
   document.documentElement.dataset.crt = lireReglage("ecran") || "aucun";
 }
 appliquerAnimations();
-// Effet « vieil écran » (lignes de balayage + bords assombris) : Aucun / Léger / Fort
-$("choix-ecran").addEventListener("click", e => {
-  const b = e.target.closest("[data-ecran-choix]");
-  if (!b) return;
-  changerReglage("ecran", b.dataset.ecranChoix);
-  appliquerAnimations();
-  afficherReglages();
-});
-// Vue Pièces : en liste ou en 2 colonnes (réglage de cet appareil)
-$("choix-colonnes").addEventListener("click", e => {
-  const b = e.target.closest("[data-colonnes-choix]");
-  if (!b) return;
-  changerReglage("colonnes", b.dataset.colonnesChoix);
-  afficherReglages();
-});
-// Résumé sous la jauge : mini-barres ou plan de l'appart (réglage de cet appareil)
-$("choix-resume").addEventListener("click", e => {
-  const b = e.target.closest("[data-resume-choix]");
-  if (!b) return;
-  changerReglage("resume", b.dataset.resumeChoix);
-  afficherReglages();
-});
-$("choix-animations").addEventListener("click", e => {
-  const b = e.target.closest("[data-anim-choix]");
-  if (!b) return;
-  changerReglage("animations", b.dataset.animChoix);
-  appliquerAnimations();
-  afficherReglages();
-});
-$("choix-theme").addEventListener("click", e => {
-  const b = e.target.closest("[data-theme-choix]");
-  if (!b) return;
-  changerReglage("theme", b.dataset.themeChoix);
-  window.appliquerTheme(b.dataset.themeChoix);
-  afficherReglages();
-});
-$("btn-deconnexion").addEventListener("click", () => {
-  if (MODE_DEMO) return;
-  if (confirm("Se déconnecter ? Tes données restent en sécurité dans ton compte.")) signOut(auth).then(() => location.reload());
-});
-
 // --- Mes pièces ---
 const couleurLibre = () => COULEURS.find(k => !etat.pieces.some(p => p.couleur === k)) || "gris";
 $("form-piece").addEventListener("submit", e => {
@@ -1156,8 +1143,7 @@ $("liste-taches").addEventListener("pointerdown", e => {
       } else marquerFait(id, origine);
     } else if (depasse && dx < 0) {
       remettre();
-      ouvrirTard(id);
-      origineTard = origine;
+      ouvrirTard(id, origine);
     } else remettre();
   };
   const annulerDoigt = ev => { if (ev.pointerId !== doigt) return; finir(); if (sens === "h") remettre(); };
@@ -1377,7 +1363,8 @@ rendreTriable($("liste-pieces"), ".piece", () => {
 // Feuille « Tâches » (une ligne par tâche) et feuille « Pièces » (ordre et couleur).
 // Les dates sont écrites JJ/MM/AAAA, lisibles telles quelles.
 
-$("btn-export").addEventListener("click", async () => {
+// Appelé par Réglages › Données (et le rappel de sauvegarde) : true si le fichier est parti
+async function exporterExcel() {
   try {
     const ExcelJS = await chargerExcelJS();
     const classeur = new ExcelJS.Workbook();
@@ -1406,10 +1393,12 @@ $("btn-export").addEventListener("click", async () => {
       { header: "Couleur", key: "couleur", width: 12 }
     ], etat.pieces.map((p, i) => ({ ordre: i + 1, piece: p.nom, couleur: p.couleur })));
     await telechargerClasseur(classeur, NOM_APPLI);
+    return true;
   } catch (err) {
     afficherToast("Export impossible : " + err.message, null);
+    return false;
   }
-});
+}
 
 // Lit une date écrite à la main ou par Excel : « 07/11/2026 », « 7/11/26 », « 2026-11-07 »...
 function lireDate(texte) {
@@ -1433,7 +1422,6 @@ function lireFreq(texte) {
   return convertirFreq(Math.min(MAX_FREQ[unite], Math.max(1, nb || 1)), unite);
 }
 
-$("btn-import").addEventListener("click", () => $("fichier-import").click());
 $("fichier-import").addEventListener("change", async e => {
   const fichier = e.target.files[0];
   e.target.value = ""; // pour pouvoir réimporter le même fichier plus tard
@@ -1517,11 +1505,5 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
 // En revenant sur l'appli le lendemain, les barres doivent avoir baissé : on redessine
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") router(); });
 
-$("version").textContent = VERSION;
 if (MODE_DEMO) demarrerDemo(); else demarrerFirebase();
 
-// Réglages › Notes : bloc-notes libre pour mes idées d'amélioration (module notes-idees.js).
-// Enregistré avec le reste des données, donc synchronisé entre le téléphone et le PC.
-$("ouvrir-notes").addEventListener("click", () => {
-  NotesIdees.ouvrir(etat.idees, texte => { etat.idees = texte; sauver(); });
-});

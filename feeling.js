@@ -9,7 +9,7 @@ const CLE = "clean-feeling";
 
 // Par défaut : vibration et son activés (v0.2 : côté jeu), thème auto, animations complètes,
 // vue « À faire », Pièces en liste, tâches propres repliées
-let reglages = { vibration: true, son: true, theme: "auto", animations: "balatro", ecran: "leger", vue: "afaire", colonnes: "liste", propres: "fermees" };
+let reglages = { vibration: true, son: true, theme: "auto", animations: "balatro", ecran: "leger", vue: "afaire", colonnes: "liste", propres: "fermees", seuil: 70, tard: 0 };
 try { Object.assign(reglages, JSON.parse(localStorage.getItem(CLE)) || {}); } catch (e) { /* on garde les valeurs par défaut */ }
 
 export function lireReglage(nom) { return reglages[nom]; }
