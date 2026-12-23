@@ -67,10 +67,12 @@
     <span class="jauge-barre"><i id="jauge-remplie"></i></span>
     <span id="jauge-pct" class="mono"></span>
   </div>
-  <!-- Une mini-barre par pièce, sur 2 colonnes -->
-  <div id="barres-pieces" class="barres-pieces"></div>
-  <!-- Option (Réglages › Résumé) : plan de l'appart (lu dans Inventaire), pièces colorées selon leur propreté -->
-  <div id="plan-maison" class="plan-maison" hidden></div>
+  <!-- Bascule Calendrier (7 jours) / Plan de l'appart (lu dans Inventaire) -->
+  <div id="haut" class="haut">
+    <div id="haut-tete" class="haut-tete"></div>
+    <div id="semaine" class="semaine"></div>
+    <div id="plan-maison" class="plan-maison" hidden></div>
+  </div>
   <div class="onglets">
     <button data-vue="afaire">À faire</button>
     <button data-vue="pieces">Pièces</button>
@@ -114,7 +116,7 @@
 </section>
 
 <!-- ============ FENÊTRES (par-dessus l'écran) ============ -->
-<!-- Mini-fiche d'une tâche : Fait / Plus tard, historique, menu ⋯ -->
+<!-- Mini-fiche d'une tâche : Fait (ou un autre jour) / Plus tard, menu ⋯ -->
 <div id="fenetre-fiche" class="fenetre" hidden>
   <div class="fenetre-boite" role="dialog" aria-labelledby="fiche-nom">
     <h2 class="fenetre-titre" id="fiche-titre"><span id="fiche-nom" class="nom"></span>
@@ -127,12 +129,14 @@
     </div>
     <p id="fiche-detail" class="fiche-detail mono"></p>
     <div class="fiche-vie"><span class="vie grande"><i id="fiche-vie"></i></span><span id="fiche-jours" class="mono"></span></div>
+    <p id="fiche-dernier" class="fiche-dernier"></p>
     <div class="fenetre-boutons deux">
-      <button id="fiche-fait" class="btn-principal coul-vert"><svg class="ic"><use href="icones/tabler.svg#check"></use></svg>Fait</button>
+      <div class="fait-date">
+        <button id="fiche-fait" class="btn-principal coul-vert"><svg class="ic"><use href="icones/tabler.svg#check"></use></svg>Fait</button>
+        <button id="fiche-date" class="btn-principal coul-vert" aria-label="Fait un autre jour"><svg class="ic"><use href="icones/tabler.svg#calendar"></use></svg></button>
+      </div>
       <button id="fiche-tard" class="btn-principal coul-jaune"><svg class="ic"><use href="icones/tabler.svg#clock"></use></svg>Plus tard</button>
     </div>
-    <h3 class="sous-titre"><svg class="ic"><use href="icones/tabler.svg#history"></use></svg>Historique</h3>
-    <p id="fiche-histo" class="fiche-histo mono"></p>
   </div>
 </div>
 
@@ -185,13 +189,16 @@
         <button type="button" data-freq-fixe="1" data-unite-fixe="j">1 j</button><button type="button" data-freq-fixe="3" data-unite-fixe="j">3 j</button><button type="button" data-freq-fixe="1" data-unite-fixe="sem">1 sem.</button><button type="button" data-freq-fixe="2" data-unite-fixe="sem">2 sem.</button><button type="button" data-freq-fixe="1" data-unite-fixe="mois">1 mois</button>
       </div>
     </div>
-    <div class="ligne-fenetre"><span class="etiquette-champ">Dernière fois</span><input id="ft-fait" type="date" aria-label="Dernière fois faite"></div>
+    <div class="ligne-fenetre"><span class="etiquette-champ">Dernière fois</span><button type="button" id="ft-fait" class="champ-date" aria-label="Dernière fois faite"><span id="ft-fait-texte"></span><svg class="ic"><use href="icones/tabler.svg#calendar"></use></svg></button></div>
     <div class="fenetre-boutons">
       <button type="button" id="ft-supprimer" class="btn" aria-label="Supprimer la tâche"><svg class="ic"><use href="icones/tabler.svg#trash"></use></svg></button>
       <button class="btn-principal coul-turquoise">OK</button>
     </div>
   </form>
 </div>
+
+<!-- Petit calendrier (par-dessus les fenêtres) -->
+<div id="cal-voile" class="cal-voile" hidden><div id="cal" class="cal" role="dialog" aria-label="Choisir un jour"></div></div>
 
 <!-- Petit message en bas de l'écran (« Tâche supprimée — Annuler ») -->
 <div id="toast" class="toast" hidden>

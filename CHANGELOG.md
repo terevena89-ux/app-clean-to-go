@@ -1,5 +1,11 @@
 # Journal des nouveautés — Clean to go
 
+## 1.2.0 — 2026-12-23
+- Sous la jauge : une bascule **Calendrier / Plan**. Le calendrier montre 7 jours, avec un carré par tâche (plein = rare, vide = régulière). Toucher un jour ne montre que ses tâches. Remplace les mini-barres et le réglage « Résumé ».
+- « À faire » est rangé par période : Aujourd’hui et Cette semaine ouverts ; Régulières (1 semaine ou moins), Semaine prochaine, Dans 2 semaines et Plus tard repliés.
+- Fiche d’une tâche : une icône calendrier collée à « Fait » pour dire qu’elle a été faite un autre jour, ou retirer une date. L’historique laisse la place à « fait il y a 9 j » (les dates restent dans l’Excel).
+- Petit calendrier maison à la place de celui du téléphone, aussi dans « Modifier ».
+
 ## 1.1.6 — 2026-12-18
 - Réglages dans l’ordre commun à toutes mes applis : Pièces, Tâches, puis Affichage › Données › Compte › À propos.
 - Tâches : seuil « à faire » réglable (sous 50 / 70 / 90 % de barre), « Plus tard » qui demande ou repousse directement de 1, 2 ou 3 jours, et option pour cacher complètement les tâches propres.

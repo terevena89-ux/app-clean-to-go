@@ -32,4 +32,7 @@
 <symbol id="user" viewBox="0 0 24 24">  <path stroke="none" d="M0 0h24v24H0z" fill="none" />  <path d="M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0" />  <path d="M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2" /></symbol>
 <symbol id="device-laptop" viewBox="0 0 24 24">  <path stroke="none" d="M0 0h24v24H0z" fill="none" />  <path d="M3 19l18 0" />  <path d="M5 7a1 1 0 0 1 1 -1h12a1 1 0 0 1 1 1v8a1 1 0 0 1 -1 1h-12a1 1 0 0 1 -1 -1l0 -8" /></symbol>
 <symbol id="wash-machine" viewBox="0 0 24 24">  <path stroke="none" d="M0 0h24v24H0z" fill="none" />  <path d="M5 5a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2l0 -14" />  <path d="M8 14a4 4 0 1 0 8 0a4 4 0 1 0 -8 0" />  <path d="M8 6h.01" />  <path d="M11 6h.01" />  <path d="M14 6h2" /></symbol>
+<symbol id="calendar" viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12" /><path d="M16 3v4" /><path d="M8 3v4" /><path d="M4 11h16" /></symbol>
+<symbol id="chevron-left" viewBox="0 0 24 24"><path d="M15 6l-6 6l6 6" /></symbol>
+<symbol id="plan" viewBox="0 0 24 24"><path d="M4 4h16v16h-16z" /><path d="M12 4v7" /><path d="M4 14h9" /><path d="M17 14h3" /><path d="M12 14v2" /><path d="M12 19v1" /></symbol>
 </defs></svg>

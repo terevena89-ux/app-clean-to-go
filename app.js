@@ -30,7 +30,7 @@ import {
 
 // ---------- 1. Réglages de base et données ----------
 
-const VERSION = "v1.1.6";
+const VERSION = "v1.2.0";
 const NOM_APPLI = "app-clean-to-go";   // nom du dossier dans Firestore et des fichiers Excel
 
 // Les 8 couleurs possibles pour une pièce (mêmes que dans Stuff to go)
@@ -158,6 +158,23 @@ const score = taches => {
 };
 // Tri par urgence : la plus en retard d'abord
 const parUrgence = (a, b) => reste(a) - reste(b) || vie(a) - vie(b) || a.nom.localeCompare(b.nom, "fr");
+
+// --- Semaine et périodes (vue À faire, v1.2.0) ---
+const JOURS_SEM = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
+const MOIS = ["janv.", "févr.", "mars", "avril", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+const jourUTC = n => new Date(n * 864e5);
+const jourMois = n => `${jourUTC(n).getUTCDate()} ${MOIS[jourUTC(n).getUTCMonth()]}`;
+const lundi = n => n - (jourUTC(n).getUTCDay() + 6) % 7;
+// Calendar day where a task sits. Built on reste() so pause (frozen jourRef) shifts dates by itself; late = today.
+const jourPrevu = t => numero(aujourdhui()) + Math.max(0, reste(t));
+// « Régulière » = 1 semaine ou moins : hors des cadres par semaine
+const reguliere = t => enJours(t) <= 7;
+function quand(t) {
+  const r = reste(t), n = jourPrevu(t), auj = numero(aujourdhui());
+  if (r <= 0) return joursCourt(r);
+  if (r === 1) return "demain";
+  return n > lundi(auj) + 20 ? jourMois(n) : `${JOURS_SEM[jourUTC(n).getUTCDay()]} ${jourUTC(n).getUTCDate()}`;
+}
 
 // ---------- 2. Stockage ----------
 // Mode démo (adresse se terminant par ?demo) : données gardées dans ce navigateur seulement.
@@ -332,9 +349,7 @@ const tachesSalle = cle => cle.piece
 
 function afficherPlanMaison() {
   const zone = $("plan-maison");
-  const veut = lireReglage("resume") === "plan", actif = veut && planInv;
-  $("barres-pieces").hidden = !!actif;
-  // Option Plan mais pas de plan : on garde les barres, avec une ligne qui dit pourquoi
+  const veut = lireReglage("haut") === "plan", actif = veut && planInv;
   zone.hidden = !veut;
   zone.classList.toggle("sans-plan", !actif);
   if (!actif) { zone.textContent = erreurPlan || (MODE_DEMO || refDoc ? "Pas de plan dessiné dans Inventaire" : ""); return; }
@@ -451,7 +466,7 @@ function barreVie(t) {
 
 // Une ligne de tâche. En mode normal : un « rail » avec les actions derrière (Fait / Plus tard)
 // et la ligne devant, qu'on fait glisser. En mode Modifier : fréquence + croix.
-function ligneTache(t, avecCarre, grise = false) {
+function ligneTache(t, avecCarre, grise = false, parDate) {
   const p = trouverPiece(t.piece);
   const carre = avecCarre ? `<span class="carre coul-${p.couleur}" title="${echapper(p.nom)}"></span>` : "";
   if (modeRanger) {
@@ -465,7 +480,75 @@ function ligneTache(t, avecCarre, grise = false) {
     <div class="derriere derriere-fait">${icone("check")}Fait</div>
     <div class="derriere derriere-tard">Plus tard${icone("clock")}</div>
     <div class="tache">${carre}<span class="nom">${echapper(t.nom)}</span>
-      <span class="jours${r < 0 ? " retard" : ""}">${joursCourt(r)}</span>${barreVie(t)}</div></div>`;
+      <span class="jours${r < 0 ? " retard" : ""}">${parDate ? quand(t) : joursCourt(r)}</span>${barreVie(t)}</div></div>`;
+}
+
+// --- Haut de l'accueil : bascule Calendrier (7 jours) / Plan ---
+let semaineVue = 0;     // 0 = semaine en cours, 1 = la suivante...
+let jourVu = null;      // jour touché (numéro) : la liste ne montre que lui
+const plisOuverts = new Set();   // cadres dépliés (repliés à chaque ouverture de l'appli)
+// Un carré par tâche : plein = rare, creux = régulière
+const points = ts => `<span class="points">${ts.map(t =>
+  `<i class="coul-${trouverPiece(t.piece).couleur}${reguliere(t) ? " creux" : ""}"></i>`).join("")}</span>`;
+function afficherHaut() {
+  const plan = lireReglage("haut") === "plan", auj = numero(aujourdhui()), l = lundi(auj) + 7 * semaineVue;
+  const debut = jourUTC(l).getUTCMonth() === jourUTC(l + 6).getUTCMonth() ? jourUTC(l).getUTCDate() : jourMois(l);
+  $("haut-tete").innerHTML = (plan ? `<span class="nom gauche">Plan</span>`
+    : `<button class="btn-icone" data-semaine="-1" aria-label="Semaine précédente"${semaineVue ? "" : ' style="visibility:hidden"'}>${icone("chevron-left")}</button>
+      <span class="nom">${debut} – ${jourMois(l + 6)}</span>
+      <button class="btn-icone" data-semaine="1" aria-label="Semaine suivante">${icone("chevron-right")}</button>`)
+    + `<span class="bascule-vue"><button data-haut="cal" aria-label="Calendrier" aria-pressed="${!plan}">${icone("calendar")}</button>
+      <button data-haut="plan" aria-label="Plan" aria-pressed="${plan}">${icone("plan")}</button></span>`;
+  $("semaine").hidden = plan;
+  if (!plan) $("semaine").innerHTML = [..."LMMJVSD"].map((lettre, i) => {
+    const n = l + i, ts = etat.taches.filter(t => jourPrevu(t) === n).sort((a, b) => reguliere(a) - reguliere(b));
+    return `<button class="jour${n < auj ? " passe" : n === auj ? " auj" : ""}" data-jour="${n}" aria-pressed="${n === jourVu}">
+      <small>${lettre}</small><b>${jourUTC(n).getUTCDate()}</b>${points(ts)}</button>`;
+  }).join("");
+  afficherPlanMaison();
+}
+$("haut").addEventListener("click", e => {
+  const v = e.target.closest("[data-haut]"), s = e.target.closest("[data-semaine]"), j = e.target.closest("[data-jour]");
+  if (v) { changerReglage("haut", v.dataset.haut); jourVu = null; }
+  else if (s) { semaineVue = Math.max(0, semaineVue + +s.dataset.semaine); jourVu = null; }
+  else if (j) {
+    jourVu = jourVu === +j.dataset.jour ? null : +j.dataset.jour;
+    // Un jour se lit dans « À faire », hors recherche et hors mode Modifier
+    changerReglage("vue", "afaire");
+    rechercheOuverte = modeRanger = false;
+    $("recherche").value = "";
+    majBoutonsRanger();
+  } else return;
+  cran();
+  afficherAccueil();
+});
+
+// Vue À faire : un cadre par période
+function cadresPeriodes() {
+  const auj = numero(aujourdhui()), l = lundi(auj), tout = [...etat.taches].sort(parUrgence);
+  const lignes = ts => ts.map(t => ligneTache(t, true, false, true)).join("");
+  let i = 0;
+  const ouvert = (titre, ts, vide, classe = "", croix = "") => `<div class="boite" style="--i:${i++}">
+    <h2 class="titre-section ${classe}"><span class="nom">${titre}</span><span>${ts.length || ""}</span>${croix}</h2>
+    ${lignes(ts) || `<p class="vide court">${vide}</p>`}</div>`;
+  const pli = (cle, titre, ts) => {
+    if (!ts.length) return "";
+    const o = plisOuverts.has(cle);
+    return `<div class="boite" style="--i:${i++}"><button class="titre-section pli${o ? " ouvert" : ""}" data-pli="${cle}" aria-expanded="${o}">
+      ${icone("chevron-right")}<span class="nom">${titre}</span>${o ? "" : points(ts.slice(0, 10))}<span class="nb-pli">${ts.length}</span></button>${o ? lignes(ts) : ""}</div>`;
+  };
+  if (jourVu !== null) {
+    return ouvert(jourVu === auj ? "Aujourd'hui" : `${JOURS_SEM[jourUTC(jourVu).getUTCDay()]} ${jourMois(jourVu)}`,
+      tout.filter(t => jourPrevu(t) === jourVu), "Rien de prévu", "coul-turquoise",
+      `<button class="btn-icone" data-jour-fermer aria-label="Revoir toute la liste">${icone("x")}</button>`);
+  }
+  const rares = (a, b) => tout.filter(t => !reguliere(t) && jourPrevu(t) >= a && jourPrevu(t) <= b);
+  return ouvert("Aujourd'hui", tout.filter(t => jourPrevu(t) === auj), "Tout est fait", "coul-turquoise")
+    + ouvert("Cette semaine", rares(auj + 1, l + 6), "Rien de plus")
+    + pli("regulieres", "Régulières", tout.filter(t => reguliere(t) && jourPrevu(t) > auj))
+    + pli("s1", "Semaine prochaine", rares(l + 7, l + 13))
+    + pli("s2", "Dans 2 semaines", rares(l + 14, l + 20))
+    + pli("tard", "Plus tard", rares(l + 21, Infinity));
 }
 
 function afficherAccueil() {
@@ -481,15 +564,7 @@ function afficherAccueil() {
   $("jauge-remplie").className = classeVie(pct / 100);
   $("jauge-pct").textContent = pct + " %";
   $("jauge-pct").classList.toggle("tangue", animationsCompletes());
-  // Mini-barres : une par pièce (seulement les pièces qui ont des tâches), sur 2 colonnes
-  $("barres-pieces").innerHTML = etat.pieces.map(p => {
-    const ts = etat.taches.filter(t => t.piece === p.id);
-    if (!ts.length) return "";
-    const s = score(ts);
-    return `<div class="mini" data-mini="${p.id}"><span class="carre coul-${p.couleur}"></span>
-      <span class="nom">${echapper(p.nom)}</span><span class="vie"><i class="${classeVie(s / 100)}" style="width:${s}%"></i></span></div>`;
-  }).join("");
-  afficherPlanMaison();   // option (Réglages › Résumé) : le plan coloré à la place des mini-barres
+  afficherHaut();
   // Recherche
   $("zone-recherche").hidden = !rechercheOuverte;
   $("btn-recherche").classList.toggle("actif", rechercheOuverte);
@@ -517,9 +592,9 @@ function afficherAccueil() {
   // Mode 2 colonnes (Réglages) : seulement pour la vue Pièces
   $("liste-taches").classList.toggle("aff-colonnes", vue === "pieces" && lireReglage("colonnes") === "2col");
   if (vue === "afaire") {
-    // Une seule boîte : toutes les tâches, la plus urgente en haut
+    // Par période ; en recherche ou en mode Modifier : une seule boîte, tout visible
     const liste = etat.taches.filter(garde).sort(parUrgence);
-    html = `<div class="boite" style="--i:0">${lignes(liste, true)}
+    html = !q && !modeRanger && etat.taches.length ? cadresPeriodes() : `<div class="boite" style="--i:0">${lignes(liste, true)}
       ${!liste.length && !modeRanger ? `<p class="vide">${q ? "Rien trouvé" : "Aucune tâche"}</p>` : ""}${ajout("")}</div>`;
   } else {
     // Une boîte par pièce (avec son propre %), puis les tâches sans pièce s'il y en a
@@ -580,8 +655,6 @@ function afficherReglages() {
       ] }
     ],
     affichage: [
-      { nom: "Résumé", choix: [["barres", "Barres"], ["plan", "Plan"]], lire: () => lireReglage("resume") || "barres",
-        changer: v => changerReglage("resume", v) },
       { nom: "Vue Pièces", choix: [["liste", "Liste"], ["2col", "2 col."]], lire: () => lireReglage("colonnes") || "liste",
         changer: v => changerReglage("colonnes", v) },
       { nom: "Animations", choix: [["simples", "Simples"], ["completes", "Complètes"], ["balatro", "Balatro"]], ...regl("animations", appliquerAnimations) },
@@ -648,23 +721,72 @@ function avecAnnulation(texte, action) {
   afficherToast(texte, () => { etat = avant; sauver(); router(); });
 }
 
-// Tâche faite (aujourd'hui) : la barre se remplit, l'échéance repart de zéro
+// Tâche faite (aujourd'hui, ou un autre jour choisi au calendrier) : l'échéance repart de la date la plus récente
 // « origine » = l'endroit de l'écran d'où partent les effets (la ligne glissée, ou le bouton Fait).
-function marquerFait(id, origine) {
+function marquerFait(id, origine, j = jourRef()) {
   const t = trouverTache(id);
   if (!t) return;
   // On note les scores AVANT, pour savoir combien on a gagné (et si une pièce passe à 100 %)
   const avant = { maison: score(etat.taches), piece: scorePiece(t.piece) };
   tacheFaite();
   dernierFait = id;
-  avecAnnulation(`« ${t.nom} » fait`, () => {
-    const j = jourRef();
-    t.fait = j;
-    t.report = null;
-    t.histo = [j, ...t.histo.filter(x => x !== j)].slice(0, 30);
+  const recent = !t.fait || j >= t.fait;
+  avecAnnulation(`« ${t.nom} » fait${j === jourRef() ? "" : " le " + courte(j)}`, () => {
+    if (recent) { t.fait = j; t.report = null; }
+    t.histo = [...new Set([j, ...t.histo])].sort().reverse().slice(0, 30);
   });
-  if (animationsCompletes()) feteFait(t, origine, avant);
+  if (recent && animationsCompletes()) feteFait(t, origine, avant);
 }
+// Dates connues. After a pause, fait is shifted but histo keeps the real dates.
+const datesFaites = t => t.histo.length ? t.histo : t.fait ? [t.fait] : [];
+function retirerDate(id, j) {
+  const t = trouverTache(id);
+  if (!t) return;
+  avecAnnulation(`« ${t.nom} » : ${courte(j)} retiré`, () => {
+    const derniere = j === t.fait || (j === datesFaites(t)[0] && !t.histo.includes(t.fait));
+    t.histo = t.histo.filter(x => x !== j);
+    if (derniere) { t.fait = t.histo[0] || null; t.report = null; }
+  });
+}
+
+// --- Petit calendrier maison, par-dessus tout ---
+// ouvrirCal(bouton, dates cochées, choisir(jour), mois affiché) ; jours futurs bloqués.
+// Pas de jeton GardeFiche à lui : toujours ouvert depuis une fenêtre, c'est quitterFenetres() qui le ferme au retour.
+let calOuvert = null;
+function ouvrirCal(ancre, dates, choisir, debut = jourRef()) {
+  calOuvert = { ancre, dates, choisir, mois: debut.slice(0, 7) };
+  $("cal-voile").hidden = false;
+  dessinerCal();
+}
+function fermerCal() { calOuvert = null; $("cal-voile").hidden = true; }
+function dessinerCal() {
+  const { ancre, dates, mois } = calOuvert, max = jourRef();
+  const [a, m] = mois.split("-").map(Number), p = numero(mois + "-01"), nb = new Date(Date.UTC(a, m, 0)).getUTCDate();
+  const fleche = (sens, nom, cache) => `<button type="button" class="btn-icone" data-cal-mois="${sens}" aria-label="${nom}"${cache ? ' style="visibility:hidden"' : ""}>${icone(sens < 0 ? "chevron-left" : "chevron-right")}</button>`;
+  let h = `<h2 class="titre-section">${fleche(-1, "Mois précédent")}<span class="nom">${MOIS[m - 1]} ${a}</span>${fleche(1, "Mois suivant", mois >= max.slice(0, 7))}</h2>
+    <div class="cal-jours">${[..."LMMJVSD"].map(x => `<small>${x}</small>`).join("")}${"<i></i>".repeat(p - lundi(p))}`;
+  for (let k = 0; k < nb; k++) {
+    const j = enDate(p + k), fait = dates.includes(j);
+    h += j > max ? `<span>${k + 1}</span>`
+      : `<button type="button" class="${fait ? "fait" : ""}${j === max ? " auj" : ""}" data-cal-jour="${j}" aria-pressed="${fait}">${k + 1}</button>`;
+  }
+  const boite = $("cal");
+  boite.innerHTML = h + "</div>";
+  // Sous le bouton ; au-dessus s'il n'y a pas la place ; jamais hors de l'écran
+  const r = ancre.getBoundingClientRect(), H = boite.offsetHeight, L = boite.offsetWidth, borne = (v, max) => Math.max(8, Math.min(v, max));
+  const y = r.bottom + 6 + H + 8 <= innerHeight ? r.bottom + 6 : r.top - 6 - H;
+  boite.style.top = borne(y, innerHeight - H - 11) + "px";
+  boite.style.left = borne(r.left + r.width / 2 - L / 2, innerWidth - L - 11) + "px";
+}
+$("cal-voile").addEventListener("click", e => {
+  if (e.target === $("cal-voile")) { fermerCal(); return; }
+  const m = e.target.closest("[data-cal-mois]"), j = e.target.closest("[data-cal-jour]");
+  if (m) {
+    const [a, mo] = calOuvert.mois.split("-").map(Number);
+    calOuvert.mois = new Date(Date.UTC(a, mo - 1 + +m.dataset.calMois, 1)).toISOString().slice(0, 7);
+    dessinerCal();
+  } else if (j) { const { choisir } = calOuvert; fermerCal(); choisir(j.dataset.calJour); }
+});
 const scorePiece = id => score(etat.taches.filter(x => trouverPiece(x.piece).id === trouverPiece(id).id));
 
 // Plus tard : repousse l'échéance de n jours (à partir d'aujourd'hui si elle est déjà dépassée)
@@ -717,7 +839,7 @@ function secousse() {
     { transform: "translate(-3px,-1px)" }, { transform: "translate(2px,2px)" }, { transform: "translate(0,0)" }
   ], { duration: 280 });
 }
-// Un élément « saute » (gros, penché, puis revient) : chiffres, mini-barres...
+// Un élément « saute » (gros, penché, puis revient)
 function saute(el, fort = 1.4) {
   if (el) el.animate([{ transform: "scale(1)" }, { transform: `scale(${fort}) rotate(-5deg)` }, { transform: "scale(.92) rotate(3deg)" }, { transform: "scale(1)" }],
     { duration: 320, easing: "cubic-bezier(.3,1.6,.5,1)" });
@@ -766,9 +888,8 @@ function feteFait(t, origine, avant) {
   const gain = maison - avant.maison;
   volant(gain > 0 ? `+${gain} %` : "OK", o, centreDe($("jauge-pct")));
   compterJauge(avant.maison, maison);
-  // La mini-barre de la pièce et la ligne « tâches propres » sautent aussi
+  // La ligne « tâches propres » saute aussi (vue Pièces)
   setTimeout(() => {
-    saute(document.querySelector(`[data-mini="${trouverPiece(t.piece).id}"]`), 1.15);
     saute(document.querySelector(`[data-boite="${trouverPiece(t.piece).id}"] .ligne-propres`) || document.querySelector(".ligne-propres"), 1.08);
   }, 500);
   if (piece === 100 && avant.piece < 100) {
@@ -830,6 +951,15 @@ $("liste-taches").addEventListener("click", e => {
   if (suppr) { supprimerTache(suppr.dataset.suppr); return; }
   const ajout = e.target.closest("[data-ajouter]");
   if (ajout) { ouvrirEdition(null, ajout.dataset.ajouter); return; }
+  const pli = e.target.closest("[data-pli]");
+  if (pli) {
+    const cle = pli.dataset.pli;
+    if (!plisOuverts.delete(cle)) plisOuverts.add(cle);
+    cran();
+    afficherAccueil();
+    return;
+  }
+  if (e.target.closest("[data-jour-fermer]")) { jourVu = null; afficherAccueil(); return; }
   // Ligne « › N tâches propres » : déplie / replie (réglage gardé sur cet appareil)
   if (e.target.closest("[data-replier]")) {
     changerReglage("propres", lireReglage("propres") === "ouvertes" ? "fermees" : "ouvertes");
@@ -857,10 +987,12 @@ function montrerFenetre(id) {
 }
 // Retour, fond ou croix : la fiche Modifier demande si on a changé quelque chose
 function quitterFenetres() {
+  if (calOuvert) { fermerCal(); return false; }   // retour : d'abord le calendrier
   const modifie = brouillon && !$("fenetre-tache").hidden && GardeFiche.photo($("form-tache"), brouillon) !== photoTache;
   return GardeFiche.quitter(modifie, () => $("form-tache").requestSubmit(), fermerFenetres);
 }
 function fermerFenetres() {
+  fermerCal();
   document.querySelectorAll(".fenetre").forEach(f => { f.hidden = true; });
   GardeFiche.fermer(jetonFen); jetonFen = null;
   ficheOuverte = tardPour = brouillon = salleOuverte = null;
@@ -876,7 +1008,7 @@ document.querySelectorAll(".fenetre").forEach(f => f.addEventListener("click", e
   if (e.target === f || e.target.closest("[data-fermer]")) quitterFenetres();
 }));
 
-// Mini-fiche : Fait / Plus tard, historique, menu ⋯ (Modifier / Supprimer)
+// Mini-fiche : Fait (ou un autre jour) / Plus tard, menu ⋯ (Modifier / Supprimer)
 function ouvrirFiche(id) {
   ficheOuverte = id;
   $("fiche-menu-choix").hidden = true;
@@ -895,10 +1027,18 @@ function afficherFiche() {
   $("fiche-vie").style.width = (r < 0 ? 0 : Math.max(v * 100, 4)) + "%";
   $("fiche-jours").textContent = joursLong(r);
   $("fiche-jours").style.color = r < 0 ? "var(--danger)" : "";
-  $("fiche-histo").textContent = t.histo.length ? t.histo.map(longue).join(" · ") : "Jamais faite";
+  const d = t.fait ? numero(jourRef()) - numero(t.fait) : null;
+  $("fiche-dernier").textContent = d === null ? "jamais faite" : d <= 0 ? "fait aujourd'hui" : d === 1 ? "fait hier" : `fait il y a ${d} j`;
 }
 $("fiche-menu").addEventListener("click", () => { $("fiche-menu-choix").hidden = !$("fiche-menu-choix").hidden; });
 $("fiche-fait").addEventListener("click", () => { const id = ficheOuverte, o = centreDe($("fiche-fait")); fermerFenetres(); marquerFait(id, o); });
+$("fiche-date").addEventListener("click", () => {
+  const id = ficheOuverte, o = centreDe($("fiche-date")), dates = datesFaites(trouverTache(id));
+  ouvrirCal($("fiche-date"), dates, j => {
+    fermerFenetres();
+    if (dates.includes(j)) retirerDate(id, j); else marquerFait(id, o, j);
+  });
+});
 $("fiche-tard").addEventListener("click", () => { const id = ficheOuverte; fermerFenetres(); ouvrirTard(id); });
 $("fiche-modifier").addEventListener("click", () => { const id = ficheOuverte; fermerFenetres(); ouvrirEdition(id); });
 $("fiche-supprimer").addEventListener("click", () => { const id = ficheOuverte; fermerFenetres(); supprimerTache(id); });
@@ -967,7 +1107,6 @@ function ouvrirEdition(id, piece) {
     : { id: null, nom: "", piece: piece || (etat.pieces[0] || {}).id || "", freq: 1, unite: "sem", fait: jourRef() };
   $("tache-titre").textContent = t ? "Modifier la tâche" : "Nouvelle tâche";
   $("ft-nom").value = brouillon.nom;
-  $("ft-fait").value = brouillon.fait;
   $("ft-supprimer").hidden = !t;
   afficherEdition();
   montrerFenetre("fenetre-tache");
@@ -978,6 +1117,7 @@ function afficherEdition() {
   $("ft-piece").innerHTML = etat.pieces.map(p =>
     `<button type="button" class="coul-${p.couleur}" data-piece-choix="${p.id}" aria-pressed="${p.id === brouillon.piece}">${echapper(p.nom)}</button>`).join("");
   $("ft-freq").textContent = brouillon.freq;
+  $("ft-fait-texte").textContent = brouillon.fait ? longue(brouillon.fait) : "Jamais";
   document.querySelectorAll("[data-unite]").forEach(b => b.setAttribute("aria-pressed", b.dataset.unite === brouillon.unite));
   document.querySelectorAll("[data-freq-fixe]").forEach(b => b.setAttribute("aria-pressed",
     +b.dataset.freqFixe === brouillon.freq && b.dataset.uniteFixe === brouillon.unite));
@@ -993,13 +1133,18 @@ $("form-tache").addEventListener("click", e => {
   const ff = e.target.closest("[data-freq-fixe]");
   if (ff) { brouillon.freq = +ff.dataset.freqFixe; brouillon.unite = ff.dataset.uniteFixe; afficherEdition(); }
 });
+// Toucher le jour déjà coché = « Jamais »
+$("ft-fait").addEventListener("click", () => ouvrirCal($("ft-fait"), brouillon.fait ? [brouillon.fait] : [], j => {
+  brouillon.fait = j === brouillon.fait ? "" : j;
+  afficherEdition();
+}, brouillon.fait || undefined));
 $("ft-supprimer").addEventListener("click", () => { const id = brouillon && brouillon.id; fermerFenetres(); if (id) supprimerTache(id); });
 $("form-tache").addEventListener("submit", e => {
   e.preventDefault();
   const b = brouillon;
   const nom = $("ft-nom").value.trim();
   if (!b || !nom) return;
-  const fait = /^\d{4}-\d{2}-\d{2}$/.test($("ft-fait").value) ? $("ft-fait").value : null;
+  const fait = b.fait || null;
   let t = b.id && trouverTache(b.id);
   if (!t) { t = { id: nouvelId(), histo: [], report: null, fait: null }; etat.taches.push(t); }
   t.nom = nom; t.piece = b.piece;
@@ -1008,7 +1153,8 @@ $("form-tache").addEventListener("submit", e => {
   if (fait !== t.fait) {
     t.fait = fait;
     t.report = null;
-    if (fait && !t.histo.includes(fait)) t.histo = [...t.histo, fait].sort().reverse().slice(0, 30);
+    // Date reculée = correction : les dates plus récentes partent, sinon elles resteraient cochées au calendrier
+    t.histo = fait ? [...new Set([fait, ...t.histo.filter(x => x < fait)])].sort().reverse().slice(0, 30) : [];
   }
   fermerFenetres();
   sauver();

@@ -373,13 +373,6 @@ input[type=date] { height: 36px; font: 700 13px var(--mono); }
 .fiche-detail { margin: 0; padding: 10px 10px 4px; font-size: 12px; color: var(--discret); text-transform: uppercase; }
 .fiche-vie { display: flex; align-items: center; gap: 10px; padding: 4px 10px 6px; }
 .fiche-vie .mono { font-size: 13px; white-space: nowrap; }
-.sous-titre {
-  display: flex; align-items: center; gap: 6px; margin: 0; padding: 4px 10px;
-  background: var(--fond); border-block: var(--trait) solid var(--ligne);
-  font: 700 11px var(--mono); text-transform: uppercase; letter-spacing: .06em;
-}
-.sous-titre .ic { width: 15px; height: 15px; }
-.fiche-histo { margin: 0; padding: 8px 10px 12px; font-size: 13px; line-height: 1.7; }
 .tard-choix { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px 13px 13px 10px; }
 .champ-fenetre { padding: 10px 10px 4px; }
 .champ-fenetre input { width: 100%; }
@@ -411,18 +404,6 @@ input[type=date] { height: 36px; font: 700 13px var(--mono); }
 /* Petit panneau des listes déroulantes sur téléphone (module champs-mobile.js) :
    il reprend les couleurs de l'appli, et suit donc le thème clair / sombre. */
 .pm-voile, .ni-ecran, .rc-zone, .rc-ecran, .rc-bulle { --pm-fond: var(--carte); --pm-texte: var(--encre); --pm-discret: var(--discret); --pm-trait: var(--fin); --pm-accent: var(--encre); --pm-champ: var(--fond); --pm-police: var(--texte); --rc-danger: var(--danger); }
-
-/* ---------- v0.2.0 : barres par pièce ---------- */
-/* Une mini-barre par pièce, sur 2 colonnes, juste sous la jauge maison */
-.barres-pieces {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 12px;
-  padding: 6px 10px; border-bottom: var(--trait) solid var(--ligne);
-}
-.barres-pieces:empty { display: none; }
-.mini { display: flex; align-items: center; gap: 5px; min-width: 0; }
-.mini .carre { width: 9px; height: 9px; }
-.mini .nom { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 11px var(--mono); color: var(--discret); }
-.mini .vie { width: 38px; height: 8px; }
 
 /* ---------- v0.2.0 : tâches propres grisées et repliées ---------- */
 /* Ligne « › 18 tâches propres » : on la touche pour déplier / replier */
@@ -565,7 +546,6 @@ input[type=date] { height: 36px; font: 700 13px var(--mono); }
 /* Mes pièces : place sur le plan */
 .p-plan { display: flex; align-items: center; gap: 8px; padding: 0 10px 10px 29px; font: 700 11px var(--mono); text-transform: uppercase; color: var(--discret); }
 .p-plan select { flex: 1; min-width: 0; height: 32px; font: 400 14px var(--texte); text-transform: none; }
-.barres-pieces[hidden] { display: none; }
 .pa-nom, .pa-pct { fill: #111; }
 .pa-nom.neutre { fill: var(--discret); }
 .plan-maison.sans-plan { display: block; padding: 4px 10px; border-bottom: 1px solid var(--fin); font: 700 11px var(--mono); color: var(--discret); text-transform: uppercase; }
@@ -576,3 +556,62 @@ input[type=date] { height: 36px; font: 700 13px var(--mono); }
 .pa-tout .nom { flex: 1; text-align: left; }
 .pa-tout .ic { width: 18px; height: 18px; }
 .pa-tout .mono { font-size: 13px; }
+
+/* ---------- v1.2.0 : calendrier 7 jours / plan, cadres par période, petit calendrier ---------- */
+.haut { border-bottom: var(--trait) solid var(--ligne); }
+.haut .plan-maison { border-bottom: 0; }
+.haut .plan-maison[hidden] { display: none; }   /* sinon .sans-plan l'emporte */
+.haut-tete {
+  display: flex; align-items: stretch; min-height: 36px;
+  background: var(--fond); border-bottom: var(--trait) solid var(--ligne);
+  font: 700 12px var(--mono); text-transform: uppercase; letter-spacing: .06em;
+}
+.haut-tete .btn-icone { padding: 0 9px; align-items: center; }
+.haut-tete .nom { flex: 1; display: flex; align-items: center; justify-content: center; white-space: nowrap; }
+.haut-tete .nom.gauche { justify-content: flex-start; padding-left: 10px; }
+.bascule-vue { display: flex; border-left: var(--trait) solid var(--ligne); }
+.bascule-vue button { width: 44px; padding: 0; border: 0; background: var(--carte); color: var(--discret); display: flex; align-items: center; justify-content: center; }
+.bascule-vue button + button { border-left: var(--trait) solid var(--ligne); }
+.bascule-vue button[aria-pressed="true"] { background: var(--encre); color: var(--carte); }
+.semaine { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.semaine[hidden] { display: none; }
+.jour { background: none; border: 0; padding: 5px 1px 7px; min-height: 64px; display: flex; flex-direction: column; align-items: center; gap: 1px; color: var(--encre); }
+.jour + .jour { border-left: 1px solid var(--fin); }
+.jour small { font: 700 10px var(--mono); color: var(--discret); }
+.jour b { font: 700 15px/22px var(--mono); min-width: 26px; text-align: center; }
+.jour.passe b { color: var(--pris); }
+.jour.auj b { background: var(--encre); color: var(--carte); }
+.jour[aria-pressed="true"] { background: var(--fond); box-shadow: inset 0 -4px 0 #5DCAA5; }
+.points { display: flex; gap: 2px; flex-shrink: 0; }
+.points i { width: 8px; height: 8px; background: var(--cf); border: 1px solid var(--ligne); }
+.points i.creux { background: none; border: 1.5px solid var(--cf); }
+.jour .points { flex-wrap: wrap; justify-content: center; max-width: 38px; margin-top: 3px; }
+.titre-section.pli { width: 100%; min-height: 40px; border-width: 0 0 var(--trait); text-align: left; }
+.titre-section.pli:not(.ouvert) { border-bottom: 0; }
+.titre-section.pli > .ic { width: 16px; height: 16px; transition: transform .15s; }
+.titre-section.pli.ouvert > .ic { transform: rotate(90deg); }
+.titre-section > .btn-icone { color: inherit; padding: 2px; margin: -2px -4px -2px 0; }
+.nb-pli { min-width: 18px; text-align: right; }
+.vide.court { padding: 12px; }
+.fiche-dernier { margin: 0; padding: 0 10px 8px; font-size: 12px; color: var(--discret); }
+/* Fait + calendrier : un seul bouton coupé en deux */
+.fait-date { display: flex; min-width: 0; border: var(--trait) solid var(--ligne); box-shadow: var(--ombre) var(--ombre) 0 var(--ombre-c); }
+.fait-date .btn-principal { border: 0; box-shadow: none; min-height: 39px; }
+.fait-date .btn-principal:active { transform: none; box-shadow: none; filter: brightness(.9); }
+#fiche-fait { flex: 1; padding: 0; }
+#fiche-date { padding: 0 11px; border-left: var(--trait) solid var(--ligne); }
+#fiche-tard { padding: 0; white-space: nowrap; }
+.champ-date { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px; background: var(--carte); border: 2px solid var(--ligne); font: 700 13px var(--mono); }
+.champ-date .ic { width: 17px; height: 17px; }
+.cal-voile { position: fixed; inset: 0; z-index: 55; }
+.cal-voile[hidden] { display: none; }
+.cal { position: absolute; width: min(290px, calc(100vw - 22px)); background: var(--carte); border: var(--trait) solid var(--ligne); box-shadow: var(--ombre) var(--ombre) 0 var(--ombre-c); }
+.cal .titre-section { padding: 0 2px; }
+.cal .titre-section .nom { text-align: center; }
+.cal .titre-section > .btn-icone { padding: 8px; margin: 0; }
+.cal-jours { display: grid; grid-template-columns: repeat(7, 1fr); padding: 5px; text-align: center; }
+.cal-jours small { font: 700 10px/20px var(--mono); color: var(--discret); }
+.cal-jours button, .cal-jours span { padding: 0; background: none; border: 0; font: 700 13px/34px var(--mono); }
+.cal-jours span { color: var(--pris); }
+.cal-jours .auj { box-shadow: inset 0 0 0 2px var(--encre); }
+.cal-jours .fait { background: var(--vie-ok); color: #173404; }
