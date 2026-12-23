@@ -1,5 +1,9 @@
 # Journal des nouveautés — Clean to go
 
+## 1.3.0 — 2026-12-23
+- Réglages › Affichage › « Style » : trois apparences au choix, sur chaque appareil. **Brut net** (au départ) : l’ancien style nettoyé, traits plus fins, sans grand cadre ni quadrillage. **Éponge** : coins arrondis, bandeau jaune, blocs épais qui s’écrasent sous le doigt. **Actuel** : l’apparence d’avant, inchangée.
+- Brut net et Éponge : les couleurs des pièces évitent le vert, le jaune et le corail, réservés à l’état des tâches. Rien ne change dans les données ni dans l’Excel.
+
 ## 1.2.2 — 2026-12-23
 - Bouton Pause : il ouvre une bulle pour choisir la durée (− / +, 1 j, 2 j, 1 sem. ou indéterminé). Le jour du retour, les compteurs repartent tout seuls à l’ouverture de l’appli.
 - Pendant la pause, l’en-tête devient un banc dans un décor, avec son et vibration. Réglages › Affichage › « Décor de pause » : Quai, Mer, Clairière, Neige, Cerisier, Toit, Automne ou Aléatoire.

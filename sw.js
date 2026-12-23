@@ -4,14 +4,15 @@
 // même sans réseau. (Les données, elles, sont gérées par Firebase.)
 // À CHAQUE NOUVELLE VERSION : changer le numéro ci-dessous.
 // =========================================================
-const CACHE = "clean-to-go-v1.2.2";
+const CACHE = "clean-to-go-v1.3.0";
 
 // Fichiers de l'appli à garder dès l'installation
 const FICHIERS = [
-  "./", "index.html", "style.css", "app.js", "plan.js", "champs-mobile.js", "notes-idees.js", "reglages-communs.js", "CHANGELOG.md", "garde-fiche.js", "feeling.js", "decors-pause.js", "excel-style.js", "firebase-config.js",
+  "./", "index.html", "style.css", "styles-choix.css", "app.js", "plan.js", "champs-mobile.js", "notes-idees.js", "reglages-communs.js", "CHANGELOG.md", "garde-fiche.js", "feeling.js", "decors-pause.js", "excel-style.js", "firebase-config.js",
   "manifest.json", "icones/icone.svg", "icones/icone-192.png", "icones/tabler.svg",
   "polices/space-grotesk-latin-400-normal.woff2", "polices/space-grotesk-latin-700-normal.woff2",
-  "polices/jetbrains-mono-latin-400-normal.woff2", "polices/jetbrains-mono-latin-700-normal.woff2"
+  "polices/jetbrains-mono-latin-400-normal.woff2", "polices/jetbrains-mono-latin-700-normal.woff2",
+  "polices/lexend-latin-400-normal.woff2", "polices/lexend-latin-700-normal.woff2"
 ];
 
 // Bibliothèques (versions fixes) : cache à part, gardé entre les versions.

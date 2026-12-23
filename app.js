@@ -32,7 +32,7 @@ import { DECORS } from "./decors-pause.js";
 
 // ---------- 1. Réglages de base et données ----------
 
-const VERSION = "v1.2.2";
+const VERSION = "v1.3.0";
 const NOM_APPLI = "app-clean-to-go";   // nom du dossier dans Firestore et des fichiers Excel
 
 // Les 8 couleurs possibles pour une pièce (mêmes que dans Stuff to go)
@@ -599,12 +599,12 @@ function cadresPeriodes() {
   const lignes = ts => ts.map(t => ligneTache(t, true, false, true)).join("");
   let i = 0;
   const ouvert = (titre, ts, vide, classe = "", croix = "") => `<div class="boite" style="--i:${i++}">
-    <h2 class="titre-section ${classe}"><span class="nom">${titre}</span><span>${ts.length || ""}</span>${croix}</h2>
+    <h2 class="titre-section periode ${classe}"><span class="nom">${titre}</span><span>${ts.length || ""}</span>${croix}</h2>
     ${lignes(ts) || `<p class="vide court">${vide}</p>`}</div>`;
   const pli = (cle, titre, ts) => {
     if (!ts.length) return "";
     const o = plisOuverts.has(cle);
-    return `<div class="boite" style="--i:${i++}"><button class="titre-section pli${o ? " ouvert" : ""}" data-pli="${cle}" aria-expanded="${o}">
+    return `<div class="boite" style="--i:${i++}"><button class="titre-section periode pli${o ? " ouvert" : ""}" data-pli="${cle}" aria-expanded="${o}">
       ${icone("chevron-right")}<span class="nom">${titre}</span>${o ? "" : points(ts.slice(0, 10))}<span class="nb-pli">${ts.length}</span></button>${o ? lignes(ts) : ""}</div>`;
   };
   if (jourVu !== null) {
@@ -757,6 +757,8 @@ function afficherReglages() {
       ] }
     ],
     affichage: [
+      { nom: "Style", choix: [["net", "Brut net"], ["eponge", "Éponge"], ["actuel", "Actuel"]], lire: () => lireReglage("style"),
+        changer: v => { changerReglage("style", v); window.appliquerStyle(v); } },
       { nom: "Vue Pièces", choix: [["liste", "Liste"], ["2col", "2 col."]], lire: () => lireReglage("colonnes") || "liste",
         changer: v => changerReglage("colonnes", v) },
       { nom: "Animations", choix: [["simples", "Simples"], ["completes", "Complètes"], ["balatro", "Balatro"]], ...regl("animations", appliquerAnimations) },

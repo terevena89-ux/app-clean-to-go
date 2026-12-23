@@ -8,20 +8,23 @@
   <!-- Couleur de la barre du téléphone (mise à jour par le script ci-dessous) -->
   <meta name="theme-color" content="#f4f3ee">
   <script>
-    // Thème choisi sur cet appareil (Réglages → Thème) : auto, clair ou sombre.
+    // Thème (auto, clair, sombre) et style (net, eponge, actuel) choisis sur cet appareil.
     // On l'applique AVANT l'affichage de la page, pour éviter un « flash » blanc.
     (function () {
-      var choix = "auto";
-      try { choix = (JSON.parse(localStorage.getItem("clean-feeling")) || {}).theme || "auto"; } catch (e) {}
+      var choix = "auto", style = "net";
+      try { var r = JSON.parse(localStorage.getItem("clean-feeling")) || {}; choix = r.theme || choix; style = r.style || style; } catch (e) {}
+      var fonds = { net: ["#f3f5f2", "#14191a"], eponge: ["#dff3ee", "#10211f"], actuel: ["#f4f3ee", "#171c24"] };   // = --fond
       var sombreTel = matchMedia("(prefers-color-scheme: dark)");
       function appliquer() {
         var theme = choix === "auto" ? (sombreTel.matches ? "sombre" : "clair") : choix;
         document.documentElement.dataset.theme = theme;
-        document.querySelector('meta[name="theme-color"]').content = theme === "sombre" ? "#171c24" : "#f4f3ee";
+        document.documentElement.dataset.style = style;
+        document.querySelector('meta[name="theme-color"]').content = (fonds[style] || fonds.net)[theme === "sombre" ? 1 : 0];
       }
       appliquer();
       sombreTel.addEventListener("change", appliquer);
       window.appliquerTheme = function (nouveau) { choix = nouveau; appliquer(); };
+      window.appliquerStyle = function (nouveau) { style = nouveau; appliquer(); };
     })();
   </script>
   <link rel="manifest" href="manifest.json">
@@ -30,6 +33,7 @@
   <link rel="preload" href="polices/space-grotesk-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="polices/jetbrains-mono-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="styles-choix.css">
 </head>
 <body>
 <!-- Les icônes viennent de la planche icones/tabler.svg :

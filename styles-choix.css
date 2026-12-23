@@ -1,0 +1,155 @@
+/* =========================================================
+   Styles au choix (v1.3.0) : Réglages › Affichage › Style, attribut data-style sur <html>.
+   net = Brut net (défaut), eponge = Éponge, actuel = style.css seul : ne rien écrire ici pour lui.
+   Loaded after style.css. Rules shared by both styles use :not([data-style="actuel"]).
+   ========================================================= */
+@font-face { font-family: "Lexend"; font-weight: 400; font-display: swap; src: url(polices/lexend-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Lexend"; font-weight: 700; font-display: swap; src: url(polices/lexend-latin-700-normal.woff2) format("woff2"); }
+
+/* ---------- Variables ----------
+   --acc / --acct accent, --tete / --tetet box titles, --bar / --bart header, --r / --rp radius (box / small) */
+:root[data-style="net"] {
+  --fond: #f3f5f2; --carte: #fff; --encre: #111; --discret: #5d6462; --fin: #dde2de; --pris: #757d7b; --danger: #b3261e;
+  --ligne: #111; --ombre-c: #111; --trait: 2px; --ombre: 3px; --r: 0px; --rp: 0px;
+  --bar: #35bfa9; --bart: #04231f; --acc: #111; --acct: #fff; --tete: #e5eae6; --tetet: #111;
+}
+:root[data-style="net"][data-theme="sombre"] {
+  --fond: #14191a; --carte: #1e2526; --encre: #e7ecea; --discret: #97a3a1; --fin: #2b3535; --pris: #6d7a78; --danger: #ff9d8f;
+  --ligne: #56635f; --ombre-c: #080b0b;
+  --bar: #237567; --bart: #fff; --acc: #e7ecea; --acct: #14191a; --tete: #283131; --tetet: #e7ecea;
+}
+:root[data-style="eponge"] {
+  --fond: #dff3ee; --carte: #fff; --encre: #12332f; --discret: #47685f; --fin: #dcebe7; --pris: #5e7c75; --danger: #b3261e;
+  --ligne: #12332f; --ombre-c: #12332f; --trait: 2px; --ombre: 4px; --r: 13px; --rp: 6px;
+  --bar: #ffd84d; --bart: #332700; --acc: #12765e; --acct: #fff; --tete: #ffe58a; --tetet: #3a2d00;
+  --texte: "Lexend", system-ui, sans-serif; --mono: "Lexend", system-ui, sans-serif;
+}
+:root[data-style="eponge"][data-theme="sombre"] {
+  --fond: #10211f; --carte: #1b322f; --encre: #e0f4ef; --discret: #93b5ae; --fin: #28443f; --pris: #64857e; --danger: #ff9d8f;
+  --ligne: #3f6d66; --ombre-c: #071110;
+  --bar: #e3b92f; --bart: #2c2200; --acc: #3fc5a3; --acct: #06231c; --tete: #5a4c1a; --tetet: #ffeeb0;
+}
+/* Task state: green / amber / coral, reserved for state in these styles */
+:root:not([data-style="actuel"]) { --vie-ok: #6fbb58; --vie-raye: #3f8a2b; --vie-moyen: #f0ae2e; --vie-bas: #e2573f; --vie-fond: var(--fond); }
+:root:not([data-style="actuel"])[data-theme="sombre"] { --vie-ok: #7fc069; --vie-raye: #4c8a39; --vie-moyen: #e3b04b; --vie-bas: #e9806b; }
+
+/* Room colours: class names = stored data (and Excel), only the shade differs. No green, yellow or coral. */
+:root:not([data-style="actuel"]) {
+  & .coul-jaune     { --cf: #c9a07a; --ct: #2b1704; }
+  & .coul-bleu      { --cf: #78aaf2; --ct: #04204a; }
+  & .coul-vert      { --cf: #4a9fb5; --ct: #021c24; }
+  & .coul-corail    { --cf: #c477b4; --ct: #2b0624; }
+  & .coul-rose      { --cf: #f49cc4; --ct: #45102a; }
+  & .coul-violet    { --cf: #a78fee; --ct: #1c0f4a; }
+  & .coul-turquoise { --cf: #7ad8e0; --ct: #03292e; }
+  & .coul-gris      { --cf: #b3b9ba; --ct: #202526; }
+  /* Same classes used for actions, not rooms */
+  & .btn-principal.coul-vert { --cf: var(--vie-ok); --ct: #0f2608; }
+  & :is(.btn-principal.coul-jaune, #fenetre-tard .fenetre-titre, #pause-retour) { --cf: var(--vie-moyen); --ct: #2b1c00; }
+  & :is(.btn-principal.coul-turquoise, #pause-ok, #form-tache .fenetre-titre) { --cf: var(--bar); --ct: var(--bart); }
+  & .ecran:not(.en-pause) .barre { --cf: var(--bar); --ct: var(--bart); }
+
+  /* ---------- One frame per block: no page frame, no grid paper ---------- */
+  & body, & .rc-ecran { background: var(--fond); }
+  & :is(.ecran, .panneau-plein) {
+    --marge: 0px; width: 100%; margin: 0 auto; border: 0; box-shadow: none; background: var(--fond);
+    min-height: 100dvh; padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+  & .ecran { overflow-x: clip; }   /* Balatro deal starts off-screen: page stayed too wide on phone */
+  & .aff-cadres { background: none; padding: 0 12px 10px 10px; }
+  & .aff-colonnes { padding: 0 10px 8px 8px; }
+  & .jauge { border: 0; padding: 9px 12px 7px; }
+  & .haut { border: 0; }
+  & .haut-tete { background: none; border: 0; margin: 0 10px; min-height: 34px; }
+  & .haut-tete .nom.gauche { padding-left: 2px; }
+  & .bascule-vue { border: var(--trait) solid var(--ligne); border-radius: var(--rp); overflow: hidden; }
+  & .bascule-vue button[aria-pressed="true"] { background: var(--acc); color: var(--acct); }
+  & .semaine { margin: 0 10px 6px; }
+  & .jour + .jour { border-left: 0; }
+  & .jour b { border-radius: var(--rp); }
+  & .jour.auj b { background: var(--acc); color: var(--acct); }
+  & .jour[aria-pressed="true"] { background: var(--carte); box-shadow: inset 0 0 0 2px var(--acc); border-radius: var(--rp); }
+  & .onglets { border: 0; gap: 8px; margin: 2px 10px 10px; }
+  & .onglets button { border: 0; border-radius: var(--r); font: 700 14px var(--texte); text-transform: none; letter-spacing: 0; }
+  & .onglets button[aria-pressed="true"] { background: var(--acc); color: var(--acct); }
+  & .zone-recherche { border: 0; padding: 0 10px 10px; }
+  & .plan-maison { border: 0; }
+  & .points i, & .carre { border: 0; }
+  & .nuancier button.choisie { outline-color: var(--encre); }
+  & .btn-icone.actif { border-radius: var(--rp); }
+  & .points i.creux { border: 2px solid var(--cf); }
+
+  /* Titles in sentence case; figures keep --mono */
+  & :is(.titre-section, .section, .haut-tete, .btn, .btn-principal, .segments button, .fiche-detail, .etiquette-champ, .derriere, .ligne-propres, .pause-boutons button, .p-plan, .pa-vign b, .toast button, .btn-ranger.actif, .valeur) {
+    font-family: var(--texte); text-transform: none; letter-spacing: 0;
+  }
+  & :is(.titre-section, .haut-tete, .section) { font-size: 14px; }
+  & .aff-colonnes .titre-section { font-size: 12px; }
+  & .etiquette-champ { font-size: 12px; }
+  & :is(.titre-section.periode, .cal .titre-section) { --cf: var(--tete); --ct: var(--tetet); }
+  & .section { background: var(--tete); color: var(--tetet); padding-block: 6px; }
+  & .segments button[aria-pressed="true"]:not([class*="coul-"]) { background: var(--acc); color: var(--acct); }
+  & .interrupteur[aria-pressed="true"] .bascule { background: var(--acc); }
+  & .interrupteur[aria-pressed="true"] .bascule::after { background: var(--acct); }
+  & :is(.ligne-choix, .interrupteur, .piece, .ligne-ajout) { background: var(--carte); }
+  & :is(.pause-durees [aria-pressed="true"]) { background: var(--acc); color: var(--acct); }
+}
+
+/* ---------- Éponge: rounded, thick blocks that squash when pressed ---------- */
+:root[data-style="eponge"] {
+  & .boite, & .fenetre-boite, & .cal, & .pause-bulle, & .toast { border-radius: var(--r); }
+  & :is(.boite, .fenetre-boite, .cal, .pause-bulle) { box-shadow: 0 var(--ombre) 0 var(--ombre-c); overflow: hidden; }
+  & .fenetre-boite { overflow-y: auto; }
+  & .boite.attrape { box-shadow: 0 11px 0 var(--ombre-c); }
+  & .aff-cadres { padding: 0 10px 14px; gap: 14px; }
+  & .jauge { padding-top: 3px; }
+  & .aff-colonnes { padding: 0 8px 12px; }
+  & .aff-colonnes .boite { margin-bottom: 12px; }
+
+  /* Floating header; second shadow hides what scrolls past in the gap above */
+  & .barre {
+    margin: calc(8px + env(safe-area-inset-top)) 10px 12px; padding: 6px 6px 6px 12px; top: calc(8px + env(safe-area-inset-top));
+    border: var(--trait) solid var(--ligne); border-radius: 14px;
+    box-shadow: 0 5px 0 var(--ombre-c), 0 calc(-14px - env(safe-area-inset-top)) 0 6px var(--fond);
+  }
+  & .nappe { border-radius: 12px; }
+
+  /* Holes of the sponge on period titles */
+  & .titre-section.periode {
+    background-image: radial-gradient(circle, #0002 0 2px, transparent 2.5px), radial-gradient(circle, #0002 0 1.5px, transparent 2px);
+    background-size: 23px 17px, 17px 13px; background-position: 0 0, 9px 6px;
+  }
+
+  & :is(.jauge-barre, .vie) { border-radius: 8px; overflow: hidden; }
+  & .jauge-barre { height: 18px; }
+  & .carre, & .points i { border-radius: 4px; }
+  & .points i { border-radius: 50%; }
+  & .jour b { border-radius: 8px; }
+  & .confetti { border-radius: 50%; }
+
+  & .onglets button { border: 2px solid var(--ligne); box-shadow: 0 4px 0 var(--ombre-c); padding: 5px; }
+  & .onglets { margin-bottom: 14px; }
+  & :is(.btn, .btn-principal, .fait-date) { border-radius: 11px; box-shadow: 0 var(--ombre) 0 var(--ombre-c); }
+  & .fait-date { overflow: hidden; }
+  & .fait-date .btn-principal { border-radius: 0; box-shadow: none; }
+  & :is(.onglets button, .btn, .btn-principal):active { transform: translateY(4px); box-shadow: 0 0 0 var(--ombre-c); }
+  & .fait-date .btn-principal:active { transform: none; }
+  & .boutons { padding-bottom: 16px; }
+  & :is(.fenetre-boutons, .tard-choix) { padding: 10px 12px 16px; }
+
+  & .segments:not(.segments-libres) { border-radius: 9px; overflow: hidden; }
+  & .segments-libres button { border-radius: 8px; }
+  & .segments-libres button[aria-pressed="true"][class*="coul-"] { box-shadow: 0 2px 0 var(--ombre-c); }
+  & :is(input, select, .champ-date, .rc-liste, .rc-nombre) { border-radius: 9px; }
+  & .bascule { border-radius: 11px; }
+  & .bascule::after { border-radius: 50%; }
+  & .case { border-radius: 5px; }
+  & .nuancier button { border-radius: 8px; }
+  & .compteur-qte .btn-icone { border-radius: 8px; }
+  & .cal-jours button { border-radius: 9px; }
+  & :is(.pa-vign, .pa-tout) { border-radius: 9px; }
+  & .volant { -webkit-text-stroke-width: 1px; }
+}
+@media (min-width: 560px) {
+  :root[data-style="net"] .ecran, :root[data-style="net"] .panneau-plein { padding-top: 12px; }
+}
