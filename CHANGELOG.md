@@ -1,5 +1,10 @@
 # Journal des nouveautés — Clean to go
 
+## 1.2.1 — 2026-12-23
+- Double barre : la couche rayée se vide jusqu’à la moitié du délai, puis la barre verte prend le relais. Jaune puis corail quand il est temps de faire la tâche.
+- Une tâche est propre tant qu’il lui reste plus de 20 % de son délai ou plus d’une semaine. Réglages › Tâches : « Propre jusqu’à » 10 / 20 / 30 % (remplace « À faire sous »).
+- Plan, pièces et jauge : vert quand rien n’est à faire. Une tâche en retard fait moins chuter le score.
+
 ## 1.2.0 — 2026-12-23
 - Sous la jauge : une bascule **Calendrier / Plan**. Le calendrier montre 7 jours, avec un carré par tâche (plein = rare, vide = régulière). Toucher un jour ne montre que ses tâches. Remplace les mini-barres et le réglage « Résumé ».
 - « À faire » est rangé par période : Aujourd’hui et Cette semaine ouverts ; Régulières (1 semaine ou moins), Semaine prochaine, Dans 2 semaines et Plus tard repliés.

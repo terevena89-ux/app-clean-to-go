@@ -71,8 +71,8 @@
 
 
 /* Couleurs des barres de vie : pleine (vert) → moyenne (jaune) → presque vide (corail) */
-:root { --vie-ok: #97C459; --vie-moyen: #FAC775; --vie-bas: #F0997B; --vie-fond: #f4f3ee; }
-:root[data-theme="sombre"] { --vie-ok: #A3BD7C; --vie-moyen: #D9B577; --vie-bas: #D9A08A; --vie-fond: #171c24; }
+:root { --vie-ok: #97C459; --vie-raye: #4F8428; --vie-moyen: #FAC775; --vie-bas: #F0997B; --vie-fond: #f4f3ee; }
+:root[data-theme="sombre"] { --vie-ok: #A3BD7C; --vie-raye: #5C8740; --vie-moyen: #D9B577; --vie-bas: #D9A08A; --vie-fond: #171c24; }
 
 * { box-sizing: border-box; }
 
@@ -219,8 +219,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .jours.retard { color: var(--danger); }
 .carre { width: 11px; height: 11px; flex-shrink: 0; background: var(--cf); border: 1.5px solid var(--ligne); }
 /* Barre de vie : se vide jusqu'à l'échéance */
-.vie { width: 54px; height: 9px; flex-shrink: 0; border: 1.5px solid var(--ligne); background: var(--vie-fond); }
-.vie i { display: block; height: 100%; }
+.vie { position: relative; width: 54px; height: 9px; flex-shrink: 0; border: 1.5px solid var(--ligne); background: var(--vie-fond); }
+.vie i { position: absolute; left: 0; top: 0; height: 100%; }
+.vie .raye { background: repeating-linear-gradient(115deg, var(--vie-raye) 0 2.5px, var(--vie-ok) 2.5px 5px); }
 .vie.grande { flex: 1; width: auto; height: 12px; border-width: 2px; }
 .ok { background: var(--vie-ok); } .moyen { background: var(--vie-moyen); } .bas { background: var(--vie-bas); }
 /* Mode Modifier : fréquence + croix pour supprimer */
@@ -415,7 +416,7 @@ input[type=date] { height: 36px; font: 700 13px var(--mono); }
 .ligne-propres .ic { width: 16px; height: 16px; transition: transform .15s; }
 .ligne-propres.ouvert .ic { transform: rotate(90deg); }
 .boite .ligne-propres + .glissiere { border-top: 1px solid var(--fin); }
-/* Tâche propre (barre ≥ 70 %) : pâlie, mais elle se glisse toujours comme les autres */
+/* Tâche propre : pâlie, mais elle se glisse toujours comme les autres */
 .glissiere.propre .tache > * { opacity: .45; }
 
 /* ---------- v0.2.0 : vue Pièces en 2 colonnes ---------- */

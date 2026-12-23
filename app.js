@@ -30,7 +30,7 @@ import {
 
 // ---------- 1. Réglages de base et données ----------
 
-const VERSION = "v1.2.0";
+const VERSION = "v1.2.1";
 const NOM_APPLI = "app-clean-to-go";   // nom du dossier dans Firestore et des fichiers Excel
 
 // Les 8 couleurs possibles pour une pièce (mêmes que dans Stuff to go)
@@ -137,23 +137,29 @@ const echeance = t => t.report ? numero(t.report) : t.fait ? plusFreq(numero(t.f
 const reste = t => echeance(t) - numero(jourRef());
 // Vie de la tâche, de 1 (toute propre) à 0 (à faire) : c'est la barre de vie
 const vie = t => Math.max(0, Math.min(1, reste(t) / duree(t)));
-// Tâche « propre » : barre encore remplie à 70 % ou plus. Elle est grisée et rangée
-// sous la ligne repliable « › N tâches propres », pour laisser la place à ce qui presse.
-// Seuil réglable (Réglages › Tâches : 50 / 70 / 90 %)
-const seuilPropre = () => (+lireReglage("seuil") || 70) / 100;
-const estPropre = t => vie(t) >= seuilPropre();
-const classeVie = v => v > 0.5 ? "ok" : v > 0.2 ? "moyen" : "bas";
+// --- Équilibrage (v1.2.1) ---
+// Limite « à faire » en jours : x % du délai (Réglages › Tâches), plafonnée à 1 semaine
+// (sinon une tâche de 90 j serait à faire 18 j avant). Propre = au-dessus de la limite.
+const limite = t => Math.min((+lireReglage("limite") || 20) / 100 * duree(t), 7);
+const estPropre = t => reste(t) > limite(t);
+const classeTache = t => estPropre(t) ? "ok" : reste(t) > limite(t) / 2 ? "moyen" : "bas";
+const VERT = 70; // score à partir duquel jauge et plan sont verts ; plancher d'une tâche propre
+const classeScore = s => s >= VERT ? "ok" : s >= VERT / 2 ? "moyen" : "bas";
 const joursCourt = r => r > 0 ? r + " j" : r === 0 ? "auj." : "+" + -r + " j";
 const joursLong = r => r > 1 ? `dans ${r} j` : r === 1 ? "demain" : r === 0 ? "aujourd'hui" : `retard ${-r} j`;
-// Score de propreté (jauge, pièces, plan), en %. Moyenne sévère (v1.1.4) :
-// - une tâche en retard compte en négatif : -retard / durée (jusqu'à -1 = une fréquence entière de retard)
-// - plus une tâche est basse, plus elle pèse (x1 toute propre, x4 à 0 ou en retard)
-// -> une seule tâche en retard fait vite baisser la pièce, même si le reste est propre.
-function valeurTache(t) { const r = reste(t); return r < 0 ? Math.max(-1, r / duree(t)) : vie(t); }
+// Score de propreté (jauge, pièces, plan), en % :
+// - propre = 70 à 100 %, donc une pièce où rien n'est à faire est toujours verte
+// - à faire = 70 à 0 % ; en retard = négatif, jusqu'à -0,5 (une fréquence entière de retard)
+// - plus une tâche est basse, plus elle pèse (x1 à x2)
+function valeurTache(t) {
+  const r = reste(t), v = vie(t), l = limite(t) / duree(t), p = VERT / 100;
+  if (r < 0) return Math.max(-1, r / duree(t)) / 2;
+  return estPropre(t) ? p + (1 - p) * (v - l) / (1 - l) : p * v / l;
+}
 const score = taches => {
   if (!taches.length) return 100;
   let somme = 0, poids = 0;
-  taches.forEach(t => { const v = valeurTache(t), w = 1 + 3 * (1 - Math.max(0, v)); somme += w * v; poids += w; });
+  taches.forEach(t => { const v = valeurTache(t), w = 2 - Math.max(0, v); somme += w * v; poids += w; });
   return Math.max(0, Math.round(somme / poids * 100));
 };
 // Tri par urgence : la plus en retard d'abord
@@ -332,8 +338,8 @@ function lienPiece(p) {
   const pp = (noms.find(([, m]) => m === n) || noms.find(([, m]) => n.includes(m) || m.includes(n)) || [])[0];
   return pp ? pp.id : "cote";
 }
-// Couleur de propreté : vert à partir de 70 %, puis jaune (35 %) et rouge (0 %)
-const teinte = s => `hsl(${s >= 70 ? 120 : Math.round(s * 120 / 70)} var(--plan-sat) var(--plan-lum))`;
+// Couleur de propreté : vert à partir de VERT, puis jaune (moitié) et rouge (0 %)
+const teinte = s => `hsl(${s >= VERT ? 120 : Math.round(s * 120 / VERT)} var(--plan-sat) var(--plan-lum))`;
 // Vignettes à côté du plan : icône devinée d'après le nom
 function iconeVignette(nom) {
   const n = simplifier(nom);
@@ -456,13 +462,15 @@ function majBoutonsRanger() {
 let rechercheOuverte = false;
 let dernierFait = null;   // tâche qu'on vient de faire (pour l'animation de la barre qui se recharge)
 
-// Barre de vie (petite, sur la ligne)
-function barreVie(t) {
-  const r = reste(t), v = vie(t);
+// Double barre de vie : la couche rayée se vide de 100 à 50 %, puis celle du dessous de 50 à 0 %
+function couchesVie(t) {
+  const v = vie(t);
+  if (reste(t) < 0) return "";
   // Échéance aujourd'hui : un tout petit bout de barre, pour la distinguer d'une tâche en retard
-  const largeur = r < 0 ? 0 : Math.max(v * 100, 4);
-  return `<span class="vie"><i class="${classeVie(v)}" style="width:${largeur}%"></i></span>`;
+  return `<i class="${classeTache(t)}" style="width:${Math.max(Math.min(1, v * 2) * 100, 4)}%"></i>`
+    + (v > 0.5 ? `<i class="raye" style="width:${(v - 0.5) * 200}%"></i>` : "");
 }
+const barreVie = t => `<span class="vie">${couchesVie(t)}</span>`;
 
 // Une ligne de tâche. En mode normal : un « rail » avec les actions derrière (Fait / Plus tard)
 // et la ligne devant, qu'on fait glisser. En mode Modifier : fréquence + croix.
@@ -561,7 +569,7 @@ function afficherAccueil() {
   // Jauge « maison propre » (le chiffre tangue doucement, façon jeu, en animations complètes)
   const pct = score(etat.taches);
   $("jauge-remplie").style.width = pct + "%";
-  $("jauge-remplie").className = classeVie(pct / 100);
+  $("jauge-remplie").className = classeScore(pct);
   $("jauge-pct").textContent = pct + " %";
   $("jauge-pct").classList.toggle("tangue", animationsCompletes());
   afficherHaut();
@@ -648,7 +656,7 @@ function afficherReglages() {
         { nom: "Mes pièces", valeur: String(etat.pieces.length), ouvrir: () => aller("pieces") }
       ] },
       { titre: "Tâches", lignes: [
-        { nom: "À faire sous", choix: [[50, "50 %"], [70, "70 %"], [90, "90 %"]], ...regl("seuil") },
+        { nom: "Propre jusqu'à", choix: [[10, "10 %"], [20, "20 %"], [30, "30 %"]], ...regl("limite") },
         { nom: "Plus tard", choix: [[0, "Demander"], [1, "1 j"], [2, "2 j"], [3, "3 j"]], ...regl("tard") },
         { nom: "Cacher les propres", interrupteur: true, lire: () => lireReglage("propres") === "cachees",
           changer: v => changerReglage("propres", v ? "cachees" : "fermees") }
@@ -1019,12 +1027,11 @@ function afficherFiche() {
   const t = trouverTache(ficheOuverte);
   if (!t) { fermerFenetres(); return; }
   const p = trouverPiece(t.piece);
-  const r = reste(t), v = vie(t);
+  const r = reste(t);
   $("fiche-titre").className = `fenetre-titre coul-${p.couleur}`;
   $("fiche-nom").textContent = t.nom;
   $("fiche-detail").textContent = `${p.nom} · tous les ${texteFreq(t)}${t.report ? " · repoussé" : ""}`;
-  $("fiche-vie").className = classeVie(v);
-  $("fiche-vie").style.width = (r < 0 ? 0 : Math.max(v * 100, 4)) + "%";
+  $("fiche-vie").innerHTML = couchesVie(t);
   $("fiche-jours").textContent = joursLong(r);
   $("fiche-jours").style.color = r < 0 ? "var(--danger)" : "";
   const d = t.fait ? numero(jourRef()) - numero(t.fait) : null;
