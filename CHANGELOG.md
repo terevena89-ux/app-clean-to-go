@@ -1,5 +1,8 @@
 # Journal des nouveautés — Clean to go
 
+## 1.3.1 — 2026-12-23
+- Corrigé : avec un réseau lent, une modification faite avant l’arrivée des données pouvait remplacer toutes les pièces et les tâches. L’appli attend maintenant de les avoir reçues.
+
 ## 1.3.0 — 2026-12-23
 - Réglages › Affichage › « Style » : trois apparences au choix, sur chaque appareil. **Brut net** (au départ) : l’ancien style nettoyé, traits plus fins, sans grand cadre ni quadrillage. **Éponge** : coins arrondis, bandeau jaune, blocs épais qui s’écrasent sous le doigt. **Actuel** : l’apparence d’avant, inchangée.
 - Brut net et Éponge : les couleurs des pièces évitent le vert, le jaune et le corail, réservés à l’état des tâches. Rien ne change dans les données ni dans l’Excel.

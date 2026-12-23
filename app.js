@@ -32,7 +32,7 @@ import { DECORS } from "./decors-pause.js";
 
 // ---------- 1. Réglages de base et données ----------
 
-const VERSION = "v1.3.0";
+const VERSION = "v1.3.1";
 const NOM_APPLI = "app-clean-to-go";   // nom du dossier dans Firestore et des fichiers Excel
 
 // Les 8 couleurs possibles pour une pièce (mêmes que dans Stuff to go)
@@ -250,7 +250,11 @@ let dernierJSON = "";       // pour ne pas tout redessiner si rien n'a changé
 // Enregistre l'état. Firestore garde l'écriture en attente si on est hors ligne,
 // et l'envoie tout seul au retour du réseau. La dernière modification gagne.
 let videHorsLigne = false;  // données pas encore reçues (1er lancement sans réseau)
+// false until refDoc's 1st snapshot: Inventaire's listeners can answer first (shared cache) and used to draw an
+// empty home; saving from there replaced the whole document
+let charge = false;
 function sauver() {
+  if (!charge && !MODE_DEMO) { afficherToast("Chargement : réessaie dans un instant", null); return; }
   // Écrire maintenant écraserait mes vraies données au retour du réseau
   if (videHorsLigne) { afficherToast("Hors ligne : attends le réseau pour modifier", null); return; }
   dernierJSON = enTexte(etat);
@@ -282,6 +286,7 @@ function demarrerFirebase() {
     ecouterInventaire(db, user.uid);
     onSnapshot(refDoc, { includeMetadataChanges: true }, snap => {
       majSynchro(snap.metadata);
+      charge = true;
       if (!snap.exists()) {
         // Première utilisation : données de départ. Seulement si la réponse vient vraiment
         // du serveur, sinon on risquerait d'écraser mes vraies données en étant hors ligne.
@@ -481,7 +486,7 @@ function montrer(nom) {
 }
 
 function router() {
-  if (!MODE_DEMO && !refDoc) return; // pas encore connecté
+  if (!MODE_DEMO && !charge) return; // pas encore connecté, ou données pas encore arrivées
   majBoutonsRanger();
   const h = location.hash.slice(1);
   if (h === "reglages") { afficherReglages(); montrer("reglages"); }
@@ -730,7 +735,8 @@ ReglagesCommuns.init({
     panneau: "panneau-plein", tete: "barre coul-gris", teteTitre: "titre", retour: "btn-icone" },
   icone: nom => nom === "chevron" ? icone("chevron-right", "fleche-droite") : "",
   theme: { lire: () => lireReglage("theme"), changer: v => { changerReglage("theme", v); window.appliquerTheme(v); } },
-  notes: () => NotesIdees.ouvrir(etat.idees, texte => { etat.idees = texte; sauver(); }),
+  // pas ouvert à vide hors ligne : la suite de la frappe remplacerait les vraies notes au retour du réseau
+  notes: () => { if (videHorsLigne) sauver(); else NotesIdees.ouvrir(etat.idees, texte => { etat.idees = texte; sauver(); }); },
   excel: { exporter: exporterExcel, importer: () => $("fichier-import").click() },
   compte: { info: () => texteCompte, synchro: $("bloc-synchro"), deconnecter: MODE_DEMO ? null : () => {
     if (confirm("Se déconnecter ? Tes données restent en sécurité dans ton compte.")) signOut(auth).then(() => location.reload());
