@@ -9,7 +9,7 @@ const CLE = "clean-feeling";
 
 // Par défaut : vibration et son activés (v0.2 : côté jeu), thème auto, animations complètes,
 // vue « À faire », Pièces en liste, tâches propres repliées
-let reglages = { vibration: true, son: true, theme: "auto", animations: "balatro", ecran: "leger", vue: "afaire", colonnes: "liste", propres: "fermees", limite: 20, tard: 0, haut: "cal" };
+let reglages = { vibration: true, son: true, theme: "auto", animations: "balatro", ecran: "leger", vue: "afaire", colonnes: "liste", propres: "fermees", limite: 20, tard: 0, haut: "cal", decor: "quai" };
 try { Object.assign(reglages, JSON.parse(localStorage.getItem(CLE)) || {}); } catch (e) { /* on garde les valeurs par défaut */ }
 
 export function lireReglage(nom) { return reglages[nom]; }
@@ -38,13 +38,15 @@ function vibrer(motif) {
 // ---------- Son ----------
 // Petits sons fabriqués sur place (pas de fichier audio à télécharger)
 let audio = null;
-function note(freq, depart, duree, forme = "sine", volume = 0.06) {
+function note(freq, depart, duree, forme = "sine", volume = 0.06, fin = freq) {   // fin : note qui glisse
   if (!reglages.son) return;
   try {
     audio = audio || new AudioContext();
     const t = audio.currentTime + depart;
     const osc = audio.createOscillator(), gain = audio.createGain();
-    osc.type = forme; osc.frequency.value = freq;
+    osc.type = forme;
+    osc.frequency.setValueAtTime(freq, t);
+    if (fin !== freq) osc.frequency.exponentialRampToValueAtTime(fin, t + duree);
     gain.gain.setValueAtTime(volume, t);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + duree);
     osc.connect(gain).connect(audio.destination);
@@ -62,6 +64,8 @@ export function seuilAtteint() { vibrer(8); }   // la ligne glissée dépasse le
 export function attrape() { vibrer(12); }
 export function lache() { vibrer(8); }
 export function cran() { vibrer(6); }
+export function jouerDecor(d) { d.s(note, vibrer); }   // départ en pause : son du décor
+export function finDePause() { vibrer([12, 40, 25]); [523, 659, 784].forEach((f, i) => note(f, i * 0.09, 0.2, "triangle")); }
 // Bip du compteur de la jauge : chaque point gagné sonne un peu plus aigu que le précédent
 export function bip(i) { vibrer(4); note(520 + i * 45, 0, 0.05, "square", 0.035); }
 // Pièce (ou maison) à 100 % : petit jingle 8-bit qui monte + grosse vibration « ta-da-dam »

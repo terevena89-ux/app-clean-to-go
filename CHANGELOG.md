@@ -1,5 +1,11 @@
 # Journal des nouveautés — Clean to go
 
+## 1.2.2 — 2026-12-23
+- Bouton Pause : il ouvre une bulle pour choisir la durée (− / +, 1 j, 2 j, 1 sem. ou indéterminé). Le jour du retour, les compteurs repartent tout seuls à l’ouverture de l’appli.
+- Pendant la pause, l’en-tête devient un banc dans un décor, avec son et vibration. Réglages › Affichage › « Décor de pause » : Quai, Mer, Clairière, Neige, Cerisier, Toit, Automne ou Aléatoire.
+- Réglages › Tâches › « Pièces en pause » : choisir les pièces figées (toutes sauf Moi et Numérique au départ). Leurs tâches sont cachées dans « À faire » et le calendrier, et restent visibles dans « Pièces ».
+- Excel : colonne « Pause » dans la feuille Pièces.
+
 ## 1.2.1 — 2026-12-23
 - Double barre : la couche rayée se vide jusqu’à la moitié du délai, puis la barre verte prend le relais. Jaune puis corail quand il est temps de faire la tâche.
 - Une tâche est propre tant qu’il lui reste plus de 20 % de son délai ou plus d’une semaine. Réglages › Tâches : « Propre jusqu’à » 10 / 20 / 30 % (remplace « À faire sous »).

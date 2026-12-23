@@ -49,18 +49,15 @@
 <!-- ============ ÉCRAN PRINCIPAL : À faire / Pièces ============ -->
 <section id="ecran-accueil" class="ecran" hidden>
   <header class="barre coul-turquoise">
-    <h1 class="titre">Clean to go</h1>
+    <div id="nappe" class="nappe" aria-hidden="true"></div>
+    <h1 id="titre-accueil" class="titre titre-pause"><span>Clean to go</span><span id="pause-titre"></span></h1>
     <button id="btn-recherche" class="btn-icone" aria-label="Rechercher"><svg class="ic"><use href="icones/tabler.svg#search"></use></svg></button>
-    <button id="btn-pause" class="btn-icone" aria-label="Pause"><svg class="ic"><use href="icones/tabler.svg#player-pause"></use></svg></button>
+    <button id="btn-pause" class="btn-icone" aria-label="Pause"><svg class="ic"><use href="icones/tabler.svg#pause-ronde"></use></svg></button>
     <!-- Mode « modifier » : fait apparaître l'ajout et les croix -->
     <button class="btn-icone btn-ranger" data-ranger="modifier" aria-label="Modifier"></button>
     <button class="btn-icone" data-aller="reglages" aria-label="Réglages"><svg class="ic"><use href="icones/tabler.svg#settings"></use></svg></button>
   </header>
-  <!-- Bandeau visible seulement pendant une pause (vacances) -->
-  <div id="bandeau-pause" class="bandeau-pause" hidden>
-    <span id="pause-texte"></span>
-    <button id="btn-reprendre" class="btn-principal coul-jaune"><svg class="ic"><use href="icones/tabler.svg#player-play"></use></svg>Reprendre</button>
-  </div>
+
   <!-- Jauge « maison propre à X % » : la vie totale de la maison -->
   <div class="jauge">
     <svg class="ic"><use href="icones/tabler.svg#home"></use></svg>
@@ -113,6 +110,15 @@
     <input id="piece-nom" placeholder="Nouvelle pièce (ex. Entrée)" required>
     <button class="btn-principal coul-turquoise" aria-label="Ajouter la pièce"><svg class="ic"><use href="icones/tabler.svg#plus"></use></svg></button>
   </form>
+</section>
+
+<!-- ============ PIÈCES EN PAUSE (ouvert depuis Réglages) ============ -->
+<section id="ecran-pause" class="ecran" hidden>
+  <header class="barre coul-gris">
+    <button class="btn-icone" data-retour aria-label="Retour"><svg class="ic"><use href="icones/tabler.svg#arrow-left"></use></svg></button>
+    <h1 class="titre">Pièces en pause</h1>
+  </header>
+  <div id="liste-pause"></div>
 </section>
 
 <!-- ============ FENÊTRES (par-dessus l'écran) ============ -->
@@ -199,6 +205,21 @@
 
 <!-- Petit calendrier (par-dessus les fenêtres) -->
 <div id="cal-voile" class="cal-voile" hidden><div id="cal" class="cal" role="dialog" aria-label="Choisir un jour"></div></div>
+
+<!-- Bulle du bouton Pause : durée, puis S'asseoir / De retour -->
+<div id="pause-voile" class="cal-voile" hidden>
+  <div id="pause-bulle" class="pause-bulle" role="dialog" aria-label="Pause">
+    <div class="pause-pas">
+      <button data-pause-pas="-1" aria-label="Un jour de moins"><svg class="ic"><use href="icones/tabler.svg#minus"></use></svg></button>
+      <div id="pause-duree" aria-live="polite"></div>
+      <button data-pause-pas="1" aria-label="Un jour de plus"><svg class="ic"><use href="icones/tabler.svg#plus"></use></svg></button>
+    </div>
+    <div class="pause-durees">
+      <button data-pause-jours="1">1 j</button><button data-pause-jours="2">2 j</button><button data-pause-jours="7">1 sem.</button><button data-pause-jours="0" aria-label="Indéterminé"><svg class="ic"><use href="icones/tabler.svg#infini"></use></svg></button>
+    </div>
+    <div class="pause-boutons"><button id="pause-ok" class="coul-turquoise"></button><button id="pause-retour" class="coul-jaune"></button></div>
+  </div>
+</div>
 
 <!-- Petit message en bas de l'écran (« Tâche supprimée — Annuler ») -->
 <div id="toast" class="toast" hidden>

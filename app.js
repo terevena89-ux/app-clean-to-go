@@ -25,12 +25,14 @@ import { normaliserPlan, planVide, cadrage, contenuSVG } from "./plan.js";
 import { chargerExcelJS, ajouterFeuille, telechargerClasseur, lireClasseur, lireFeuille } from "./excel-style.js";
 import {
   lireReglage, changerReglage, peutVibrer, animationsCompletes,
-  tacheFaite, tacheRepoussee, seuilAtteint, attrape, lache, cran, essai, bip, pieceComplete, modeBalatro
+  tacheFaite, tacheRepoussee, seuilAtteint, attrape, lache, cran, essai, bip, pieceComplete, modeBalatro,
+  jouerDecor, finDePause
 } from "./feeling.js";
+import { DECORS } from "./decors-pause.js";
 
 // ---------- 1. Réglages de base et données ----------
 
-const VERSION = "v1.2.1";
+const VERSION = "v1.2.2";
 const NOM_APPLI = "app-clean-to-go";   // nom du dossier dans Firestore et des fichiers Excel
 
 // Les 8 couleurs possibles pour une pièce (mêmes que dans Stuff to go)
@@ -44,9 +46,9 @@ const COULEURS = ["jaune", "bleu", "vert", "corail", "rose", "violet", "turquois
 //            fait   = dernière fois faite ("AAAA-MM-JJ"), ou null si jamais
 //            report = nouvelle échéance choisie avec « Plus tard » ("AAAA-MM-JJ"), ou null
 //            histo  = les dernières dates où elle a été faite (la plus récente d'abord, 30 max)
-//   pause  : date de début de la pause ("AAAA-MM-JJ"), ou null si pas en pause.
-//            Pendant la pause, l'appli fait comme si on était toujours ce jour-là :
-//            les barres ne bougent plus. À la reprise, toutes les dates avancent d'autant.
+//   pause  : pause start date, or null. pauseJours = planned length (0 = until I say so).
+//            Per room: pause (true/false, absent = default by name) = setting; gel = date the room froze
+//            (only while paused). Frozen room = time stopped at gel; on resume its dates shift by the days frozen.
 const PIECES_DEPART = [
   { id: "cuisine", nom: "Cuisine", couleur: "jaune" },
   { id: "salle-de-bain", nom: "Salle de bain", couleur: "bleu" },
@@ -54,21 +56,28 @@ const PIECES_DEPART = [
   { id: "chambre", nom: "Chambre", couleur: "violet" }
 ];
 let etat = etatVide();
-function etatVide() { return { pieces: structuredClone(PIECES_DEPART), taches: [], pause: null, idees: "" }; }
+function etatVide() { return { pieces: structuredClone(PIECES_DEPART), taches: [], pause: null, pauseJours: 0, idees: "" }; }
 
 // Remet d'aplomb des données venues d'ailleurs (Firebase, ancienne version, fichier Excel...)
 function normaliser(d) {
   const tableau = v => Array.isArray(v) ? v : [];
   const dateOk = v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
+  // Pause started by a version < 1.2.2: every room was frozen
+  const vieille = dateOk(d.pause) && d.pauseJours === undefined && !tableau(d.pieces).some(p => p.gel);
   return {
-    pieces: tableau(d.pieces).map((p, i) => ({ ...p, couleur: COULEURS.includes(p.couleur) ? p.couleur : COULEURS[i % 8] })),
+    pieces: tableau(d.pieces).map((p, i) => {
+      const q = { ...p, couleur: COULEURS.includes(p.couleur) ? p.couleur : COULEURS[i % 8] };
+      const gel = dateOk(d.pause) && (vieille ? d.pause : dateOk(p.gel));
+      if (gel) q.gel = gel; else delete q.gel;
+      return q;
+    }),
     taches: tableau(d.taches).map(t => ({
       id: t.id, nom: String(t.nom || ""), piece: t.piece || "",
       ...convertirFreq(Math.max(1, parseInt(t.freq, 10) || 7), UNITES[t.unite] ? t.unite : "j"),
       fait: dateOk(t.fait), report: dateOk(t.report),
       histo: tableau(t.histo).filter(dateOk)
     })),
-    pause: dateOk(d.pause),
+    pause: dateOk(d.pause), pauseJours: Math.max(0, parseInt(d.pauseJours, 10) || 0),
     idees: typeof d.idees === "string" ? d.idees : ""   // Réglages › Notes (bloc-notes d'idées)
   };
 }
@@ -94,8 +103,55 @@ const numero = s => Math.round(Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.s
 const enDate = n => new Date(n * 864e5).toISOString().slice(0, 10);
 const courte = s => `${s.slice(8, 10)}/${s.slice(5, 7)}`;              // « 07/11 »
 const longue = s => `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`; // « 07/11/2026 »
-// Le « jour de référence » : aujourd'hui, ou le jour de début de la pause (le temps est gelé)
-const jourRef = () => etat.pause || aujourdhui();
+// --- Pause par pièce ---
+// Moi et Numérique continuent pendant les vacances, sauf si je coche
+const enPauseParDefaut = p => !/^(moi|numerique)$/.test(simplifier(p.nom).trim());
+const pausable = p => typeof p.pause === "boolean" ? p.pause : enPauseParDefaut(p);
+// Date où la pièce d'une tâche s'est figée, ou null si le temps y passe
+function gelDe(t) {
+  if (!etat.pause) return null;
+  const p = trouverPiece(t.piece);
+  return p === SANS_PIECE ? etat.pause : p.gel || null;
+}
+// « Aujourd'hui » vu par une tâche : le jour du gel si sa pièce est en pause
+const jourRef = t => gelDe(t) || aujourdhui();
+const finPause = () => etat.pause && etat.pauseJours ? numero(etat.pause) + etat.pauseJours : null;   // jour du retour
+const decaler = (t, n) => {
+  const d = s => s ? enDate(numero(s) + n) : s;
+  t.fait = d(t.fait); t.report = d(t.report);
+};
+// Le temps repart dans une pièce (null = tâches sans pièce) au jour n
+function degelerPiece(p, n) {
+  const gel = p ? p.gel : etat.pause;
+  if (gel) etat.taches.filter(t => p ? t.piece === p.id : trouverPiece(t.piece) === SANS_PIECE)
+    .forEach(t => decaler(t, Math.max(0, n - numero(gel))));
+  if (p) delete p.gel;
+}
+function finirPause(n) {
+  [...etat.pieces, null].forEach(p => degelerPiece(p, n));
+  etat.pause = null; etat.pauseJours = 0;
+}
+// Mes choix de pièces appliqués à la pause en cours (nouvelle pièce, case changée, import)
+function appliquerPause() {
+  etat.pieces.forEach(p => {
+    if (!etat.pause) delete p.gel;
+    else if (pausable(p)) p.gel = p.gel || aujourdhui();
+    else if (p.gel && p.pause === false) degelerPiece(p, numero(aujourdhui()));   // pas « Moi » figé par une pause d'avant la 1.2.2
+  });
+}
+// Retour automatique le jour prévu. Applied in memory at once, but only written once the server copy is known:
+// writing from a stale cache would wipe changes made on the other device.
+let retourAEcrire = false;
+function retourAuto(serveurVu) {
+  const f = finPause();
+  if (f && numero(aujourdhui()) >= f) {
+    finirPause(f);
+    retourAEcrire = true;
+    afficherToast("De retour : compteurs repartis", null);
+  }
+  if (retourAEcrire && serveurVu) sauver();
+}
+const serveurOK = () => MODE_DEMO || (navigator.onLine && !!metaSynchro && !metaSynchro.fromCache);
 
 // --- Fréquences : jours, semaines ou mois ---
 const UNITES = { j: "j", sem: "sem.", mois: "mois" };
@@ -132,9 +188,9 @@ const duree = t => t.fait ? plusFreq(numero(t.fait), t) - numero(t.fait)
 
 // Échéance d'une tâche (numéro de jour) : la date choisie avec « Plus tard » s'il y en a une,
 // sinon dernière fois + fréquence. Jamais faite = à faire tout de suite.
-const echeance = t => t.report ? numero(t.report) : t.fait ? plusFreq(numero(t.fait), t) : numero(jourRef());
+const echeance = t => t.report ? numero(t.report) : t.fait ? plusFreq(numero(t.fait), t) : numero(jourRef(t));
 // Jours restants avant l'échéance (négatif = en retard)
-const reste = t => echeance(t) - numero(jourRef());
+const reste = t => echeance(t) - numero(jourRef(t));
 // Vie de la tâche, de 1 (toute propre) à 0 (à faire) : c'est la barre de vie
 const vie = t => Math.max(0, Math.min(1, reste(t) / duree(t)));
 // --- Équilibrage (v1.2.1) ---
@@ -171,7 +227,8 @@ const MOIS = ["janv.", "févr.", "mars", "avril", "mai", "juin", "juil.", "août
 const jourUTC = n => new Date(n * 864e5);
 const jourMois = n => `${jourUTC(n).getUTCDate()} ${MOIS[jourUTC(n).getUTCMonth()]}`;
 const lundi = n => n - (jourUTC(n).getUTCDay() + 6) % 7;
-// Calendar day where a task sits. Built on reste() so pause (frozen jourRef) shifts dates by itself; late = today.
+// Calendar day where a task sits; late = today. Frozen tasks are left out of À faire and the calendar.
+const actives = () => etat.taches.filter(t => !gelDe(t));
 const jourPrevu = t => numero(aujourdhui()) + Math.max(0, reste(t));
 // « Régulière » = 1 semaine ou moins : hors des cadres par semaine
 const reguliere = t => enJours(t) <= 7;
@@ -197,6 +254,7 @@ function sauver() {
   // Écrire maintenant écraserait mes vraies données au retour du réseau
   if (videHorsLigne) { afficherToast("Hors ligne : attends le réseau pour modifier", null); return; }
   dernierJSON = enTexte(etat);
+  retourAEcrire = false;
   if (MODE_DEMO) {
     try { localStorage.setItem("clean-demo", dernierJSON); } catch (e) { /* stockage plein ou bloqué */ }
     return;
@@ -235,10 +293,12 @@ function demarrerFirebase() {
       if (videHorsLigne) { videHorsLigne = false; GardeFiche.horsLigne(false); }
       const recu = normaliser(snap.data());
       const json = enTexte(recu);
-      if (json === dernierJSON) return; // rien de neuf (souvent : mon propre enregistrement)
+      if (json === dernierJSON) { retourAuto(!snap.metadata.fromCache); return; } // rien de neuf (souvent : mon propre enregistrement)
       etat = recu;
+      retourAEcrire = false;
       NotesIdees.maj(etat.idees); // Réglages › Notes : un autre appareil a pu les changer
       dernierJSON = json;
+      retourAuto(!snap.metadata.fromCache);
       router();
     });
   });
@@ -250,6 +310,7 @@ function demarrerDemo() {
   texteCompte = "Mode démo : sur cet appareil seulement";
   planInv = PLAN_DEMO;
   majSynchro(null);
+  retourAuto(true);
   router();
 }
 
@@ -425,6 +486,7 @@ function router() {
   const h = location.hash.slice(1);
   if (h === "reglages") { afficherReglages(); montrer("reglages"); }
   else if (h === "pieces") { afficherPieces(); montrer("pieces"); }
+  else if (h === "pause") { afficherPiecesPause(); montrer("pause"); }
   else {
     if (ecranActuel !== "accueil") arrivee = "distribue"; // on revient sur l'écran principal : on redistribue
     afficherAccueil(); montrer("accueil");
@@ -509,7 +571,7 @@ function afficherHaut() {
       <button data-haut="plan" aria-label="Plan" aria-pressed="${plan}">${icone("plan")}</button></span>`;
   $("semaine").hidden = plan;
   if (!plan) $("semaine").innerHTML = [..."LMMJVSD"].map((lettre, i) => {
-    const n = l + i, ts = etat.taches.filter(t => jourPrevu(t) === n).sort((a, b) => reguliere(a) - reguliere(b));
+    const n = l + i, ts = actives().filter(t => jourPrevu(t) === n).sort((a, b) => reguliere(a) - reguliere(b));
     return `<button class="jour${n < auj ? " passe" : n === auj ? " auj" : ""}" data-jour="${n}" aria-pressed="${n === jourVu}">
       <small>${lettre}</small><b>${jourUTC(n).getUTCDate()}</b>${points(ts)}</button>`;
   }).join("");
@@ -533,7 +595,7 @@ $("haut").addEventListener("click", e => {
 
 // Vue À faire : un cadre par période
 function cadresPeriodes() {
-  const auj = numero(aujourdhui()), l = lundi(auj), tout = [...etat.taches].sort(parUrgence);
+  const auj = numero(aujourdhui()), l = lundi(auj), tout = actives().sort(parUrgence);
   const lignes = ts => ts.map(t => ligneTache(t, true, false, true)).join("");
   let i = 0;
   const ouvert = (titre, ts, vide, classe = "", croix = "") => `<div class="boite" style="--i:${i++}">
@@ -559,13 +621,44 @@ function cadresPeriodes() {
     + pli("tard", "Plus tard", rares(l + 21, Infinity));
 }
 
+// --- En-tête pendant la pause : un banc dans un décor (réglage par appareil) ---
+let decorVu;   // drawn scene id, null = none, undefined = nothing drawn yet
+function decorActuel() {
+  const r = lireReglage("decor");
+  if (r !== "aleatoire") return DECORS[r] ? r : "quai";
+  // Aléatoire : un tirage par pause, jamais deux fois le même de suite
+  if (lireReglage("decorPour") !== etat.pause) {
+    const reste = Object.keys(DECORS).filter(k => k !== lireReglage("decorTire"));
+    changerReglage("decorTire", reste[Math.floor(Math.random() * reste.length)]);
+    changerReglage("decorPour", etat.pause);
+  }
+  return lireReglage("decorTire");
+}
+let minuteurDecor = null;
+function afficherPause() {
+  const ecran = $("ecran-accueil"), nappe = $("nappe"), id = etat.pause ? decorActuel() : null, f = finPause();
+  if (id) $("pause-titre").innerHTML = `${DECORS[id].titre}<small>${f ? "retour le " + courte(enDate(f)) : "depuis le " + courte(etat.pause)}</small>`;
+  else if (lireReglage("decorPour")) changerReglage("decorPour", null);
+  $("btn-pause").setAttribute("aria-label", id ? "Changer la durée ou reprendre" : "Pause");
+  if (id === decorVu) return;
+  // First draw, or scenery swapped mid-pause: no circle, nothing passing by
+  const calme = decorVu === undefined || !!(id && decorVu);
+  clearTimeout(minuteurDecor);
+  nappe.classList.toggle("calme", calme);
+  if (id) { ecran.style.cssText = DECORS[id].v; nappe.innerHTML = DECORS[id].d; }
+  else minuteurDecor = setTimeout(() => { nappe.innerHTML = $("pause-titre").innerHTML = ""; }, 800);
+  const b = $("btn-pause");
+  if (b.offsetWidth) nappe.style.setProperty("--x", b.offsetLeft + b.offsetWidth / 2 + "px");
+  void nappe.offsetWidth;
+  ecran.classList.toggle("en-pause", !!id);
+  $("titre-accueil").setAttribute("aria-label", id ? "Clean to go, en pause" : "Clean to go");
+  decorVu = id;
+}
+
 function afficherAccueil() {
   const vue = lireReglage("vue") === "pieces" ? "pieces" : "afaire";
   document.querySelectorAll("[data-vue]").forEach(b => b.setAttribute("aria-pressed", b.dataset.vue === vue));
-  // Pause
-  $("bandeau-pause").hidden = !etat.pause;
-  if (etat.pause) $("pause-texte").textContent = "En pause depuis le " + courte(etat.pause);
-  $("btn-pause").classList.toggle("actif", !!etat.pause);
+  afficherPause();
   // Jauge « maison propre » (le chiffre tangue doucement, façon jeu, en animations complètes)
   const pct = score(etat.taches);
   $("jauge-remplie").style.width = pct + "%";
@@ -601,7 +694,7 @@ function afficherAccueil() {
   $("liste-taches").classList.toggle("aff-colonnes", vue === "pieces" && lireReglage("colonnes") === "2col");
   if (vue === "afaire") {
     // Par période ; en recherche ou en mode Modifier : une seule boîte, tout visible
-    const liste = etat.taches.filter(garde).sort(parUrgence);
+    const liste = actives().filter(garde).sort(parUrgence);
     html = !q && !modeRanger && etat.taches.length ? cadresPeriodes() : `<div class="boite" style="--i:0">${lignes(liste, true)}
       ${!liste.length && !modeRanger ? `<p class="vide">${q ? "Rien trouvé" : "Aucune tâche"}</p>` : ""}${ajout("")}</div>`;
   } else {
@@ -611,8 +704,8 @@ function afficherAccueil() {
       toutes: etat.taches.filter(t => trouverPiece(t.piece).id === p.id)
     })).filter(g => g.p.id === "?" ? g.taches.length : (!q || g.taches.length));
     // --i = numéro du cadre : décale ses mouvements (flotter, reflet, distribution) par rapport aux voisins
-    html = groupes.map((g, i) => `<div class="boite" data-boite="${g.p.id}" style="--i:${i}">
-      <h2 class="titre-section coul-${g.p.couleur}"><span class="nom">${echapper(g.p.nom)}</span><span>${g.toutes.length ? score(g.toutes) + " %" : ""}</span></h2>
+    html = groupes.map((g, i) => `<div class="boite${gelDe({ piece: g.p.id }) ? " gelee" : ""}" data-boite="${g.p.id}" style="--i:${i}">
+      <h2 class="titre-section coul-${g.p.couleur}"><span class="nom">${echapper(g.p.nom)}</span>${gelDe({ piece: g.p.id }) ? icone("pause-ronde") : ""}<span>${g.toutes.length ? score(g.toutes) + " %" : ""}</span></h2>
       ${lignes(g.taches, false)}${g.p.id === "?" ? "" : ajout(g.p.id)}</div>`).join("")
       || `<p class="vide">Rien trouvé</p>`;
   }
@@ -659,7 +752,8 @@ function afficherReglages() {
         { nom: "Propre jusqu'à", choix: [[10, "10 %"], [20, "20 %"], [30, "30 %"]], ...regl("limite") },
         { nom: "Plus tard", choix: [[0, "Demander"], [1, "1 j"], [2, "2 j"], [3, "3 j"]], ...regl("tard") },
         { nom: "Cacher les propres", interrupteur: true, lire: () => lireReglage("propres") === "cachees",
-          changer: v => changerReglage("propres", v ? "cachees" : "fermees") }
+          changer: v => changerReglage("propres", v ? "cachees" : "fermees") },
+        { nom: "Pièces en pause", valeur: `${etat.pieces.filter(estEnPause).length} sur ${etat.pieces.length}`, ouvrir: () => aller("pause") }
       ] }
     ],
     affichage: [
@@ -668,11 +762,28 @@ function afficherReglages() {
       { nom: "Animations", choix: [["simples", "Simples"], ["completes", "Complètes"], ["balatro", "Balatro"]], ...regl("animations", appliquerAnimations) },
       { nom: "Vieil écran", choix: [["aucun", "Aucun"], ["leger", "Léger"], ["fort", "Fort"]], lire: () => lireReglage("ecran") || "aucun",
         changer: v => { changerReglage("ecran", v); appliquerAnimations(); } },
+      { nom: "Décor de pause", liste: [...Object.entries(DECORS).map(([k, d]) => [k, d.nom]), ["aleatoire", "Aléatoire"]], ...regl("decor") },
       peutVibrer ? interFeeling("vibration", "Vibration") : null,
       interFeeling("son", "Son")
     ]
   });
 }
+// --- Pièces en pause (réglage synchronisé ; agit tout de suite si une pause est en cours) ---
+const estEnPause = p => etat.pause ? !!p.gel : pausable(p);
+function afficherPiecesPause() {
+  $("liste-pause").innerHTML = etat.pieces.map(p => `<button class="interrupteur" data-pause-piece="${p.id}" aria-pressed="${estEnPause(p)}">
+    <span class="carre coul-${p.couleur}"></span><span class="nom">${echapper(p.nom)}</span><span class="bascule"></span></button>`).join("")
+    || `<p class="vide">Aucune pièce</p>`;
+}
+$("liste-pause").addEventListener("click", e => {
+  const b = e.target.closest("[data-pause-piece]"), p = b && etat.pieces.find(x => x.id === b.dataset.pausePiece);
+  if (!p) return;
+  p.pause = !estEnPause(p);
+  appliquerPause();
+  cran();
+  sauver();
+  afficherPiecesPause();
+});
 // --- Mes pièces ---
 function afficherPieces() {
   $("liste-pieces").innerHTML = etat.pieces.map(p => {
@@ -731,15 +842,16 @@ function avecAnnulation(texte, action) {
 
 // Tâche faite (aujourd'hui, ou un autre jour choisi au calendrier) : l'échéance repart de la date la plus récente
 // « origine » = l'endroit de l'écran d'où partent les effets (la ligne glissée, ou le bouton Fait).
-function marquerFait(id, origine, j = jourRef()) {
+function marquerFait(id, origine, j) {
   const t = trouverTache(id);
   if (!t) return;
+  j = j || jourRef(t);
   // On note les scores AVANT, pour savoir combien on a gagné (et si une pièce passe à 100 %)
   const avant = { maison: score(etat.taches), piece: scorePiece(t.piece) };
   tacheFaite();
   dernierFait = id;
   const recent = !t.fait || j >= t.fait;
-  avecAnnulation(`« ${t.nom} » fait${j === jourRef() ? "" : " le " + courte(j)}`, () => {
+  avecAnnulation(`« ${t.nom} » fait${j === jourRef(t) ? "" : " le " + courte(j)}`, () => {
     if (recent) { t.fait = j; t.report = null; }
     t.histo = [...new Set([j, ...t.histo])].sort().reverse().slice(0, 30);
   });
@@ -758,17 +870,17 @@ function retirerDate(id, j) {
 }
 
 // --- Petit calendrier maison, par-dessus tout ---
-// ouvrirCal(bouton, dates cochées, choisir(jour), mois affiché) ; jours futurs bloqués.
+// ouvrirCal(bouton, dates cochées, choisir(jour), dernier jour permis, mois affiché) ; jours futurs bloqués.
 // Pas de jeton GardeFiche à lui : toujours ouvert depuis une fenêtre, c'est quitterFenetres() qui le ferme au retour.
 let calOuvert = null;
-function ouvrirCal(ancre, dates, choisir, debut = jourRef()) {
-  calOuvert = { ancre, dates, choisir, mois: debut.slice(0, 7) };
+function ouvrirCal(ancre, dates, choisir, max, debut = max) {
+  calOuvert = { ancre, dates, choisir, max, mois: debut.slice(0, 7) };
   $("cal-voile").hidden = false;
   dessinerCal();
 }
 function fermerCal() { calOuvert = null; $("cal-voile").hidden = true; }
 function dessinerCal() {
-  const { ancre, dates, mois } = calOuvert, max = jourRef();
+  const { ancre, dates, mois, max } = calOuvert;
   const [a, m] = mois.split("-").map(Number), p = numero(mois + "-01"), nb = new Date(Date.UTC(a, m, 0)).getUTCDate();
   const fleche = (sens, nom, cache) => `<button type="button" class="btn-icone" data-cal-mois="${sens}" aria-label="${nom}"${cache ? ' style="visibility:hidden"' : ""}>${icone(sens < 0 ? "chevron-left" : "chevron-right")}</button>`;
   let h = `<h2 class="titre-section">${fleche(-1, "Mois précédent")}<span class="nom">${MOIS[m - 1]} ${a}</span>${fleche(1, "Mois suivant", mois >= max.slice(0, 7))}</h2>
@@ -803,7 +915,7 @@ function reporter(id, n, origine) {
   if (!t) return;
   tacheRepoussee();
   avecAnnulation(`« ${t.nom} » repoussé de ${n} j`, () => {
-    t.report = enDate(Math.max(echeance(t), numero(jourRef())) + n);
+    t.report = enDate(Math.max(echeance(t), numero(jourRef(t))) + n);
   });
   if (animationsCompletes() && origine) volant(`+${n} j`, origine, { x: origine.x, y: origine.y - 70 }, "jaune");
 }
@@ -917,22 +1029,75 @@ function supprimerTache(id) {
   avecAnnulation("Tâche supprimée", () => { etat.taches = etat.taches.filter(x => x.id !== id); });
 }
 
-// Pause (vacances) : le temps s'arrête. À la reprise, toutes les dates avancent du nombre
-// de jours de pause, comme si ces jours n'avaient pas existé.
+// --- Pause : bulle sous le bouton (durée, puis S'asseoir / De retour) ---
+// bulle = { jours } : durée totale depuis le début de la pause, 0 = indéterminé
+const PAUSE_MAX = 90;
+let bulle = null, jetonBulle = null;
+const debutPause = () => numero(etat.pause || aujourdhui());
+const pauseMin = () => numero(aujourdhui()) - debutPause() + 1;   // le retour est au plus tôt demain
 $("btn-pause").addEventListener("click", () => {
-  if (etat.pause) { reprendre(); return; }
-  avecAnnulation("Pause : compteurs gelés", () => { etat.pause = aujourdhui(); });
+  cran();
+  bulle = { jours: etat.pause ? etat.pauseJours : 7 };
+  $("pause-voile").hidden = false;
+  dessinerBulle();
+  jetonBulle = GardeFiche.ouvrir(() => { fermerBulle(); return true; });
 });
-$("btn-reprendre").addEventListener("click", reprendre);
-function reprendre() {
-  if (!etat.pause) return;
-  avecAnnulation("Compteurs repartis", () => {
-    const n = numero(aujourdhui()) - numero(etat.pause);
-    const decale = s => s ? enDate(numero(s) + n) : s;
-    etat.taches.forEach(t => { t.fait = decale(t.fait); t.report = decale(t.report); });
-    etat.pause = null;
-  });
+function fermerBulle() {
+  if (!bulle) return;
+  bulle = null;
+  $("pause-voile").hidden = true;
+  GardeFiche.fermer(jetonBulle); jetonBulle = null;
+  if (rechargementEnAttente) location.reload();
 }
+function dessinerBulle() {
+  const n = bulle.jours, min = pauseMin(), r = debutPause() + n, change = etat.pause && n !== etat.pauseJours;
+  $("pause-duree").innerHTML = n ? `${n} jour${n > 1 ? "s" : ""}<small>retour ${JOURS_SEM[jourUTC(r).getUTCDay()]} ${jourMois(r)}</small>`
+    : "Indéterminé<small>jusqu'à mon retour</small>";
+  document.querySelectorAll("[data-pause-jours]").forEach(b => {
+    const v = +b.dataset.pauseJours;
+    b.setAttribute("aria-pressed", v === n);
+    b.disabled = v > 0 && v < min;
+  });
+  $("pause-voile").querySelector('[data-pause-pas="-1"]').disabled = n > 0 && n <= min;
+  $("pause-ok").textContent = etat.pause ? "Changer" : "S'asseoir";
+  $("pause-ok").hidden = !!etat.pause && !change;
+  $("pause-retour").hidden = !etat.pause;
+  $("pause-retour").textContent = change ? "De retour" : "Je suis de retour";
+  // Bouton à la couleur du décor (sauf tirage au sort pas encore fait)
+  const boite = $("pause-bulle"), decor = decorVu || (lireReglage("decor") !== "aleatoire" && decorActuel());
+  boite.style.cssText = decor ? DECORS[decor].v : "";
+  // Sous le bouton, sans jamais sortir de l'écran
+  const a = $("btn-pause").getBoundingClientRect(), L = boite.offsetWidth;
+  const x = Math.max(8, Math.min(a.left + a.width / 2 - L / 2, document.documentElement.clientWidth - L - 12));
+  boite.style.left = x + "px";
+  boite.style.top = a.bottom + 10 + "px";
+  boite.style.transformOrigin = `${a.left + a.width / 2 - x}px 0`;
+}
+$("pause-voile").addEventListener("click", e => {
+  if (e.target === $("pause-voile")) { fermerBulle(); return; }
+  const pas = e.target.closest("[data-pause-pas]"), duree = e.target.closest("[data-pause-jours]");
+  if (pas || duree) {
+    const min = pauseMin();
+    if (duree) bulle.jours = +duree.dataset.pauseJours;
+    else bulle.jours = bulle.jours ? Math.max(min, Math.min(Math.max(PAUSE_MAX, min), bulle.jours + +pas.dataset.pausePas)) : Math.max(7, min);
+    cran();
+    dessinerBulle();
+  } else if (e.target.closest("#pause-ok")) {
+    const jours = bulle.jours, deja = !!etat.pause;
+    fermerBulle();
+    if (videHorsLigne) { sauver(); return; }   // affiche « Hors ligne »
+    avecAnnulation(deja ? "Durée changée" : "", () => {
+      if (!deja) etat.pause = aujourdhui();
+      etat.pauseJours = jours;
+      if (!deja) appliquerPause();
+    });
+    if (!deja) { const d = DECORS[decorVu] || DECORS.quai; $("toast-texte").textContent = d.toast; jouerDecor(d); }
+  } else if (e.target.closest("#pause-retour")) {
+    fermerBulle();
+    avecAnnulation("Compteurs repartis", () => finirPause(numero(aujourdhui())));
+    finDePause();
+  }
+});
 
 // --- Écran principal ---
 document.querySelectorAll("[data-vue]").forEach(b => b.addEventListener("click", () => {
@@ -1001,13 +1166,14 @@ function quitterFenetres() {
 }
 function fermerFenetres() {
   fermerCal();
+  fermerBulle();
   document.querySelectorAll(".fenetre").forEach(f => { f.hidden = true; });
   GardeFiche.fermer(jetonFen); jetonFen = null;
   ficheOuverte = tardPour = brouillon = salleOuverte = null;
   // Une nouvelle version attendait qu'aucune fiche ne soit ouverte : c'est le moment
   if (rechargementEnAttente) location.reload();
 }
-const fenetreOuverte = () => [...document.querySelectorAll(".fenetre")].some(f => !f.hidden);
+const fenetreOuverte = () => !!bulle || [...document.querySelectorAll(".fenetre")].some(f => !f.hidden);
 document.querySelectorAll(".fenetre").forEach(f => f.addEventListener("click", e => {
   // Toucher le fond sombre (à côté de la boîte) ou une croix ferme la fenêtre.
   // (Sauf le « clic » envoyé en levant le doigt à la fin d'un glisser : il tomberait
@@ -1034,7 +1200,7 @@ function afficherFiche() {
   $("fiche-vie").innerHTML = couchesVie(t);
   $("fiche-jours").textContent = joursLong(r);
   $("fiche-jours").style.color = r < 0 ? "var(--danger)" : "";
-  const d = t.fait ? numero(jourRef()) - numero(t.fait) : null;
+  const d = t.fait ? numero(jourRef(t)) - numero(t.fait) : null;
   $("fiche-dernier").textContent = d === null ? "jamais faite" : d <= 0 ? "fait aujourd'hui" : d === 1 ? "fait hier" : `fait il y a ${d} j`;
 }
 $("fiche-menu").addEventListener("click", () => { $("fiche-menu-choix").hidden = !$("fiche-menu-choix").hidden; });
@@ -1044,7 +1210,7 @@ $("fiche-date").addEventListener("click", () => {
   ouvrirCal($("fiche-date"), dates, j => {
     fermerFenetres();
     if (dates.includes(j)) retirerDate(id, j); else marquerFait(id, o, j);
-  });
+  }, jourRef(trouverTache(id)));
 });
 $("fiche-tard").addEventListener("click", () => { const id = ficheOuverte; fermerFenetres(); ouvrirTard(id); });
 $("fiche-modifier").addEventListener("click", () => { const id = ficheOuverte; fermerFenetres(); ouvrirEdition(id); });
@@ -1111,7 +1277,8 @@ function ouvrirEdition(id, piece) {
   const t = id && trouverTache(id);
   brouillon = t
     ? { id: t.id, nom: t.nom, piece: t.piece, freq: t.freq, unite: t.unite, fait: t.fait || "" }
-    : { id: null, nom: "", piece: piece || (etat.pieces[0] || {}).id || "", freq: 1, unite: "sem", fait: jourRef() };
+    : { id: null, nom: "", piece: piece || (etat.pieces[0] || {}).id || "", freq: 1, unite: "sem", fait: "" };
+  if (!t) brouillon.fait = jourRef(brouillon);
   $("tache-titre").textContent = t ? "Modifier la tâche" : "Nouvelle tâche";
   $("ft-nom").value = brouillon.nom;
   $("ft-supprimer").hidden = !t;
@@ -1132,7 +1299,14 @@ function afficherEdition() {
 $("form-tache").addEventListener("click", e => {
   if (!brouillon) return;
   const p = e.target.closest("[data-piece-choix]");
-  if (p) { brouillon.piece = p.dataset.pieceChoix; afficherEdition(); return; }
+  if (p) {
+    // Frozen <-> running room: keep the same number of days since « fait »
+    const avant = numero(jourRef(brouillon));
+    brouillon.piece = p.dataset.pieceChoix;
+    if (brouillon.fait) brouillon.fait = enDate(numero(brouillon.fait) + numero(jourRef(brouillon)) - avant);
+    afficherEdition();
+    return;
+  }
   const f = e.target.closest("[data-freq]");
   if (f) { brouillon.freq = Math.min(MAX_FREQ[brouillon.unite], Math.max(1, brouillon.freq + +f.dataset.freq)); afficherEdition(); return; }
   const u = e.target.closest("[data-unite]");
@@ -1144,7 +1318,7 @@ $("form-tache").addEventListener("click", e => {
 $("ft-fait").addEventListener("click", () => ouvrirCal($("ft-fait"), brouillon.fait ? [brouillon.fait] : [], j => {
   brouillon.fait = j === brouillon.fait ? "" : j;
   afficherEdition();
-}, brouillon.fait || undefined));
+}, jourRef(brouillon), brouillon.fait || undefined));
 $("ft-supprimer").addEventListener("click", () => { const id = brouillon && brouillon.id; fermerFenetres(); if (id) supprimerTache(id); });
 $("form-tache").addEventListener("submit", e => {
   e.preventDefault();
@@ -1154,6 +1328,7 @@ $("form-tache").addEventListener("submit", e => {
   const fait = b.fait || null;
   let t = b.id && trouverTache(b.id);
   if (!t) { t = { id: nouvelId(), histo: [], report: null, fait: null }; etat.taches.push(t); }
+  if (b.id && t.piece !== b.piece) decaler(t, numero(jourRef(b)) - numero(jourRef(t)));   // même décalage que dans la fiche
   t.nom = nom; t.piece = b.piece;
   Object.assign(t, convertirFreq(b.freq, b.unite)); // ex. « 14 j » devient « 2 sem. »
   // Date « Dernière fois » changée à la main : l'échéance repart de cette date
@@ -1185,6 +1360,7 @@ $("form-piece").addEventListener("submit", e => {
   const nom = $("piece-nom").value.trim();
   if (!nom) return;
   etat.pieces.push({ id: nouvelId(), nom, couleur: couleurLibre() });
+  appliquerPause();
   $("piece-nom").value = "";
   sauver();
   afficherPieces();
@@ -1543,8 +1719,9 @@ async function exporterExcel() {
     ajouterFeuille(classeur, "Pièces", [
       { header: "Ordre", key: "ordre", width: 8 },
       { header: "Pièce", key: "piece", width: 22 },
-      { header: "Couleur", key: "couleur", width: 12 }
-    ], etat.pieces.map((p, i) => ({ ordre: i + 1, piece: p.nom, couleur: p.couleur })));
+      { header: "Couleur", key: "couleur", width: 12 },
+      { header: "Pause", key: "pause", width: 10 }
+    ], etat.pieces.map((p, i) => ({ ordre: i + 1, piece: p.nom, couleur: p.couleur, pause: pausable(p) ? "oui" : "non" })));
     await telechargerClasseur(classeur, NOM_APPLI);
     return true;
   } catch (err) {
@@ -1595,7 +1772,8 @@ $("fichier-import").addEventListener("change", async e => {
       if (!p) {
         const ancienne = etat.pieces.find(x => memeNom(x.nom, nom));
         p = { id: ancienne ? ancienne.id : nouvelId(), nom, couleur: "" };
-        if (ancienne && ancienne.plan) p.plan = ancienne.plan;   // garde sa place sur le plan
+        // Pas dans le fichier : place sur le plan, pause (colonne absente des vieux fichiers)
+        if (ancienne) ["plan", "pause", "gel"].forEach(k => { if (k in ancienne) p[k] = ancienne[k]; });
         pieces.push(p);
       }
       return p.id;
@@ -1604,6 +1782,8 @@ $("fichier-import").addEventListener("change", async e => {
       const id = trouverOuCreer(l["Pièce"]);
       const p = pieces.find(x => x.id === id);
       if (p && COULEURS.includes(l["Couleur"])) p.couleur = l["Couleur"];
+      const pause = simplifier(l["Pause"] || "").trim();
+      if (p && /^(oui|non)$/.test(pause)) p.pause = pause === "oui";
     });
     const taches = [];
     lignesTaches.forEach(l => {
@@ -1626,6 +1806,9 @@ $("fichier-import").addEventListener("change", async e => {
     avecAnnulation(`Import terminé : ${taches.length} tâche(s)`, () => {
       etat.pieces = pieces;
       etat.taches = taches;
+      // Dates du fichier prises telles quelles : une pièce qui n'est plus en pause n'est pas décalée
+      pieces.forEach(p => { if (!pausable(p)) delete p.gel; });
+      appliquerPause();
     });
   } catch (err) {
     afficherToast("Import impossible : " + err.message, null);
@@ -1656,7 +1839,12 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
 }
 
 // En revenant sur l'appli le lendemain, les barres doivent avoir baissé : on redessine
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") router(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  retourAuto(false);
+  router();
+  setTimeout(() => retourAuto(serveurOK()), 5000);   // laisse à la synchro le temps de revenir avant d'écrire
+});
 
 if (MODE_DEMO) demarrerDemo(); else demarrerFirebase();
 

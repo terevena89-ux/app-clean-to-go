@@ -35,4 +35,6 @@
 <symbol id="calendar" viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12" /><path d="M16 3v4" /><path d="M8 3v4" /><path d="M4 11h16" /></symbol>
 <symbol id="chevron-left" viewBox="0 0 24 24"><path d="M15 6l-6 6l6 6" /></symbol>
 <symbol id="plan" viewBox="0 0 24 24"><path d="M4 4h16v16h-16z" /><path d="M12 4v7" /><path d="M4 14h9" /><path d="M17 14h3" /><path d="M12 14v2" /><path d="M12 19v1" /></symbol>
+<symbol id="pause-ronde" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" /><rect x="8" y="7.5" width="3" height="9" rx="1" fill="currentColor" stroke="none" /><rect x="13" y="7.5" width="3" height="9" rx="1" fill="currentColor" stroke="none" /></symbol>
+<symbol id="infini" viewBox="0 0 24 24"><path d="M9.8 9.8a4 4 0 1 0 0 4.4q1 -1.4 2.2 -2.2t2.2 -2.2a4 4 0 1 1 0 4.4q-1 -1.4 -2.2 -2.2t-2.2 -2.2" /></symbol>
 </defs></svg>
