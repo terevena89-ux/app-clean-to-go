@@ -1,5 +1,8 @@
 # Journal des nouveautés — Clean to go
 
+## 1.3.2 — 2026-12-26
+- Corrigé : l’appli ne s’ouvrait plus sans réseau après la mise à jour d’une autre appli. Chacune ne supprime plus que ses propres anciennes copies.
+
 ## 1.3.1 — 2026-12-23
 - Corrigé : avec un réseau lent, une modification faite avant l’arrivée des données pouvait remplacer toutes les pièces et les tâches. L’appli attend maintenant de les avoir reçues.
 

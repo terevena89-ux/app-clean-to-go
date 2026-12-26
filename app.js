@@ -32,7 +32,7 @@ import { DECORS } from "./decors-pause.js";
 
 // ---------- 1. Réglages de base et données ----------
 
-const VERSION = "v1.3.1";
+const VERSION = "v1.3.2";
 const NOM_APPLI = "app-clean-to-go";   // nom du dossier dans Firestore et des fichiers Excel
 
 // Les 8 couleurs possibles pour une pièce (mêmes que dans Stuff to go)
